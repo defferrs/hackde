@@ -33,9 +33,6 @@ jobs:
           cmdline-tools-version: '15859902'
           packages: platform-tools
 
-      - name: Install Android API 37
-        run: sdkmanager --channel=3 --install "platforms;android-37"
-
       - name: Set up Gradle and cache
         uses: gradle/actions/setup-gradle@v4
 

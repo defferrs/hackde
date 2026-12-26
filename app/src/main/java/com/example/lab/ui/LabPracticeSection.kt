@@ -213,11 +213,20 @@ fun LabPracticeSection(
             }
         }
 
+        // Interactive offline Mini-Browser & Simulated Terminal for lab:// targets
+        item {
+            LabSandboxPanel(
+                activeScenarioId = scenario.id,
+                isEnglish = isEnglish,
+                onSelectScenario = onSelectScenario
+            )
+        }
+
         // Observed behavior & snippet (untrusted simulated evidence)
         item {
             ExpandableSectionCard(
                 title = if (isEnglish) "Simulated Behavior & Evidence" else "Perilaku & Bukti Simulasi",
-                initiallyExpanded = true
+                initiallyExpanded = false
             ) {
                 CodeBlock(code = scenario.simulatedBehavior, label = "BEHAVIOR / TRACE")
                 Spacer(Modifier.height(8.dp))

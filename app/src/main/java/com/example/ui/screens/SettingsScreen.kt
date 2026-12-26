@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,11 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiConnectionState
 import com.example.ai.AiDiagnosticsSnapshot
 import com.example.ai.GeminiAiEngine
+import com.example.data.firebase.probeAppCheckToken
+import com.example.data.firebase.readAppCheckDiagnostics
 import com.example.data.model.UserSettings
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
@@ -76,10 +85,15 @@ fun SettingsScreen(
     onRateLimitChange: (Long) -> Unit,
     onTestAiConnection: () -> Unit,
     onSignOut: () -> Unit,
-    onDeleteAllData: () -> Unit
+    onDeleteAllData: () -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val isId = strings.languageCode == "id"
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var appCheckDiag by remember { mutableStateOf(readAppCheckDiagnostics(context)) }
+    var probingAppCheck by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(title = strings.setTitle, subtitle = userEmail.ifBlank { "Google Account" })
@@ -188,6 +202,118 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(strings.setTestConnection)
+                    }
+                }
+            }
+
+            // Firebase App Check Diagnostics (shows debug token ONLY in DEBUG builds)
+            item {
+                val (acFg, acBg) = when (appCheckDiag.lastProbeStatus) {
+                    "VALID" -> VerifiedEmerald to EmeraldContainer
+                    "INVALID" -> SeverityCritical to SeverityCriticalBg
+                    "PROBING" -> ElectricBlue to SeverityLowBg
+                    else -> SeverityInfo to SeverityInfoBg
+                }
+                GlassCard(accentBorder = acFg.copy(alpha = 0.45f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.VerifiedUser, null, tint = acFg, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isId) "Diagnostik App Check" else "App Check Diagnostics",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        StatusPill(appCheckDiag.lastProbeStatus, acFg, acBg)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    DiagnosticRow(if (isId) "Mode Build" else "Build Mode", appCheckDiag.buildMode)
+                    DiagnosticRow("Provider", appCheckDiag.providerName)
+                    DiagnosticRow(if (isId) "Sumber Token" else "Token Source", appCheckDiag.tokenSource)
+                    if (!appCheckDiag.lastProbeMessage.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            appCheckDiag.lastProbeMessage.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = acFg
+                        )
+                    }
+                    val token = appCheckDiag.debugToken
+                    if (!token.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (isId) "Debug Token Perangkat (khusus build DEBUG):" else "Device Debug Token (DEBUG build only):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = token,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = ElectricBlue
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", token))
+                                onShowMessage(
+                                    if (isId) "Token debug App Check disalin."
+                                    else "App Check debug token copied."
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("copy_appcheck_debug_token_btn")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isId) "Salin Token Debug" else "Copy Debug Token")
+                        }
+                    } else if (appCheckDiag.buildMode == "DEBUG") {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (isId) "Token debug belum dibuat. Ketuk Uji Token App Check di bawah untuk memicu pembuatan token perangkat."
+                            else "Debug token not generated yet. Tap Probe App Check Token below to initialize it.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                    if (appCheckDiag.buildMode == "DEBUG") {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (isId) "Catatan: APK debug dari GitHub yang dipasang langsung di HP tidak membawa token AI Studio; daftarkan token debug di atas pada Firebase Console → App Check bila error token tidak valid."
+                            else "Note: Sideloaded GitHub debug APKs do not carry AI Studio's launch token; register the debug token above in Firebase Console → App Check if invalid token errors occur.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            probingAppCheck = true
+                            appCheckDiag = appCheckDiag.copy(lastProbeStatus = "PROBING")
+                            probeAppCheckToken(context) { updated ->
+                                appCheckDiag = updated
+                                probingAppCheck = false
+                            }
+                        },
+                        enabled = !probingAppCheck,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("probe_appcheck_token_btn")
+                    ) {
+                        if (probingAppCheck) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (isId) "Uji Token App Check" else "Probe App Check Token")
                     }
                 }
             }

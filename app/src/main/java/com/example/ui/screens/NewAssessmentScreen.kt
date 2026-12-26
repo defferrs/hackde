@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -290,22 +291,31 @@ fun NewAssessmentScreen(
                     SecurityModuleCatalog.MOD_SOURCE_STATIC,
                     SecurityModuleCatalog.MOD_DEPENDENCIES
                 )
+                val selectable = mod.status != ModuleSupportStatus.UNSUPPORTED && !isSourceOnly
+                val toggleModule = {
+                    if (checked) selectedModules.remove(mod.id)
+                    else selectedModules.add(mod.id)
+                    Unit
+                }
                 GlassCard(
                     accentBorder = if (checked) ElectricBlue.copy(alpha = 0.45f) else BorderNavy
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = selectable, onClick = toggleModule)
+                            .testTag("module_row_${mod.id}"),
                         verticalAlignment = Alignment.Top
                     ) {
                         Checkbox(
                             checked = checked,
-                            enabled = mode == AssessmentMode.CUSTOM &&
-                                mod.status != ModuleSupportStatus.UNSUPPORTED &&
-                                !isSourceOnly,
+                            enabled = selectable,
                             onCheckedChange = { isChecked ->
                                 if (isChecked && mod.id !in selectedModules) selectedModules.add(mod.id)
                                 else if (!isChecked) selectedModules.remove(mod.id)
-                            }
+                            },
+                            modifier = Modifier.testTag("module_checkbox_${mod.id}")
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
@@ -344,6 +354,15 @@ fun NewAssessmentScreen(
                                     if (isId) mod.limitationsId else mod.limitationsEn,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (runnable) TextMuted else SeverityMedium
+                                )
+                            }
+                            if (isSourceOnly) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    if (isId) "Gunakan menu Analisis Kode Sumber untuk modul ini."
+                                    else "Use the Source Code Analysis menu for this module.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VioletGlow
                                 )
                             }
                             if (mod.id == SecurityModuleCatalog.MOD_NETWORK_DISCOVERY) {

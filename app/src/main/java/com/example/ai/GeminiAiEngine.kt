@@ -200,13 +200,24 @@ class GeminiAiEngine : AiProvider {
         )
     }
 
+    private fun formatAiError(raw: String?, fallback: String): String {
+        val base = raw?.takeIf { it.isNotBlank() } ?: fallback
+        val lower = base.lowercase()
+        val isAppCheck = "app check" in lower || "attestation" in lower || "firebase app check token" in lower
+        return if (isAppCheck) {
+            "$base — Buka Pengaturan > Diagnostik App Check untuk menyalin token debug perangkat (pada APK debug di luar AI Studio) atau uji token."
+        } else {
+            base
+        }
+    }
+
     private fun recordFailure(modelName: String, error: String) {
         val cur = _diagnostics.value
         _diagnostics.value = cur.copy(
             connectionState = AiConnectionState.ERROR,
             selectedModel = modelName,
             failureCount = cur.failureCount + 1,
-            lastErrorMessage = error
+            lastErrorMessage = formatAiError(error, "AI request failed.")
         )
     }
 
@@ -238,10 +249,10 @@ class GeminiAiEngine : AiProvider {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "AI connection failed."
+            val msg = formatAiError(e.localizedMessage, "AI connection failed.")
             Log.e(TAG, "AI diagnostic failed", e)
             recordFailure(modelName, msg)
-            Result.failure(e)
+            Result.failure(IllegalStateException(msg, e))
         }
     }
 

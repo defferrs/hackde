@@ -337,7 +337,10 @@ fun MainAppShell(
                     onRateLimitChange = { vm.setRateLimitDelay(it) },
                     onTestAiConnection = { vm.testAiConnection() },
                     onSignOut = onSignOut,
-                    onDeleteAllData = { vm.deleteAllData() }
+                    onDeleteAllData = { vm.deleteAllData() },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
                 )
 
                 AppScreenRoute.SECURITY_LAB -> SecurityLabScreen(

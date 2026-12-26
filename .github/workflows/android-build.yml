@@ -55,13 +55,18 @@ jobs:
               sys.exit("::error::GOOGLE_SERVICES_JSON must contain valid JSON.")
           if not isinstance(config, dict) or not isinstance(config.get("client"), list):
               sys.exit("::error::GOOGLE_SERVICES_JSON has an invalid Firebase configuration structure.")
+          project_info = config.get("project_info", {})
+          if not isinstance(project_info, dict) or not project_info.get("project_id"):
+              sys.exit("::error::GOOGLE_SERVICES_JSON is missing Firebase project information.")
 
           expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
           clients = config.get("client", [])
           matching_clients = [
               client for client in clients
               if isinstance(client, dict)
-              and client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              and isinstance(client.get("client_info"), dict)
+              and isinstance(client["client_info"].get("android_client_info"), dict)
+              and client["client_info"]["android_client_info"].get("package_name")
               == expected_package
           ]
           if not matching_clients:
@@ -69,7 +74,7 @@ jobs:
           if not any(
               oauth.get("client_type") == 3
               for client in matching_clients
-              for oauth in client.get("oauth_client", [])
+              for oauth in (client.get("oauth_client") or [])
               if isinstance(oauth, dict)
           ):
               sys.exit("::error::Firebase config is missing the Google OAuth web client.")
@@ -79,7 +84,15 @@ jobs:
           config_path.chmod(0o600)
           PY
 
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Run debug lint
+        if: always() && !cancelled()
+        run: ./gradlew --no-daemon :app:lintDebug
+
       - name: Configure debug signing identity
+        if: always() && !cancelled()
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
@@ -87,37 +100,24 @@ jobs:
           DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$DEBUG_KEYSTORE_BASE64" ] && [ -z "$DEBUG_KEYSTORE_PASSWORD" ] \
-            && [ -z "$DEBUG_KEY_ALIAS" ] && [ -z "$DEBUG_KEY_PASSWORD" ]; then
-            keytool -genkeypair -v -keystore debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-          else
-            if [ -z "$DEBUG_KEYSTORE_BASE64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ] \
-              || [ -z "$DEBUG_KEY_ALIAS" ] || [ -z "$DEBUG_KEY_PASSWORD" ]; then
-              echo "::error::Set all four debug signing secrets, or leave all four unset."
-              exit 1
-            fi
-            if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore; then
-              echo "::error::DEBUG_KEYSTORE_BASE64 is not valid base64."
-              exit 1
-            fi
-            chmod 600 debug.keystore
-          fi
-          store_password="${DEBUG_KEYSTORE_PASSWORD:-android}"
-          key_alias="${DEBUG_KEY_ALIAS:-androiddebugkey}"
-          fingerprint="$(
-            keytool -list -v -keystore debug.keystore -storepass "$store_password" \
-              -alias "$key_alias" | awk -F': ' '/SHA1:/{ print $2; exit }'
-          )"
-          if [ -z "$fingerprint" ]; then
-            echo "::error::Unable to read the debug signing certificate SHA-1."
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ] \
+            || [ -z "$DEBUG_KEY_ALIAS" ] || [ -z "$DEBUG_KEY_PASSWORD" ]; then
+            echo "::error::Configure DEBUG_KEYSTORE_BASE64, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS, and DEBUG_KEY_PASSWORD repository secrets for stable debug signing."
             exit 1
           fi
-          echo "Debug signing certificate SHA-1: $fingerprint"
-          echo "Debug signing certificate SHA-1: $fingerprint" >> "$GITHUB_STEP_SUMMARY"
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          chmod 600 debug.keystore
+          if ! keytool -list -keystore debug.keystore -storepass "$DEBUG_KEYSTORE_PASSWORD" \
+            -alias "$DEBUG_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Debug keystore, password, or alias is invalid."
+            exit 1
+          fi
 
       - name: Build debug APK
+        if: always() && !cancelled()
         env:
           DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
@@ -126,11 +126,32 @@ jobs:
         run: ./gradlew --no-daemon :app:processDebugGoogleServices :app:assembleDebug
 
       - name: Verify Firebase resources and debug APK
+        if: always() && !cancelled()
+        env:
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
         run: |
           python3 - <<'PY'
+          import json
           import pathlib
           import sys
           import xml.etree.ElementTree as ET
+
+          expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
+          config = json.loads(pathlib.Path("app/google-services.json").read_text(encoding="utf-8"))
+          matching_clients = [
+              item for item in config["client"]
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == expected_package
+          ]
+          web_client_ids = {
+              oauth["client_id"]
+              for client in matching_clients
+              for oauth in client.get("oauth_client", [])
+              if isinstance(oauth, dict) and oauth.get("client_type") == 3
+          }
+          if not web_client_ids:
+              sys.exit("::error::Firebase config has no web OAuth client for the application package.")
 
           has_web_client_id = False
           for resource_file in pathlib.Path("app/build").rglob("*.xml"):
@@ -146,18 +167,41 @@ jobs:
                   sys.exit("::error::Google Services generated invalid debug resources.")
               has_web_client_id = has_web_client_id or any(
                   element.attrib.get("name") == "default_web_client_id"
-                  and (element.text or "").strip()
+                  and (element.text or "").strip() in web_client_ids
+                  and (element.text or "").strip().endswith(".apps.googleusercontent.com")
                   for element in root.iter("string")
               )
           if not has_web_client_id:
-              sys.exit("::error::Generated default_web_client_id resource is missing.")
+              sys.exit("::error::Generated default_web_client_id does not match the Firebase web OAuth client.")
           apk = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
           if not apk.is_file() or apk.stat().st_size == 0:
               sys.exit("::error::Debug APK was not created.")
           PY
-
-      - name: Run unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          key_info="$(keytool -list -v -keystore debug.keystore \
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS")"
+          expected_sha1="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA1:/{print $2; exit}')"
+          expected_sha256="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          signer_info="$("$build_tools/apksigner" verify --print-certs "$apk")"
+          apk_sha1="$(printf '%s\n' "$signer_info" | awk -F': ' '/certificate SHA-1 digest:/{print $2; exit}')"
+          apk_sha256="$(printf '%s\n' "$signer_info" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}')"
+          normalize_fingerprint() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
+          if [ -z "$expected_sha1" ] || [ -z "$expected_sha256" ] \
+            || [ "$(normalize_fingerprint "$expected_sha1")" != "$(normalize_fingerprint "$apk_sha1")" ] \
+            || [ "$(normalize_fingerprint "$expected_sha256")" != "$(normalize_fingerprint "$apk_sha256")" ]; then
+            echo "::error::APK signing certificate does not match the configured persistent debug keystore."
+            exit 1
+          fi
+          package="$("$build_tools/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          if [ "$package" != "com.aistudio.ethicalsecurity.vqrzmt" ]; then
+            echo "::error::Debug APK package name is incorrect."
+            exit 1
+          fi
+          {
+            echo "Debug signing certificate SHA-1: $apk_sha1"
+            echo "Debug signing certificate SHA-256: $apk_sha256"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload debug APK
         if: always()

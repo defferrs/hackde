@@ -132,11 +132,14 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          generated_resources = pathlib.Path("app/build/generated/res/google-services")
-          if not generated_resources.is_dir():
-              sys.exit("::error::Google Services did not generate debug resources.")
           has_web_client_id = False
-          for resource_file in generated_resources.rglob("*.xml"):
+          for resource_file in pathlib.Path("app/build").rglob("*.xml"):
+              try:
+                  resource_xml = resource_file.read_text(encoding="utf-8")
+              except OSError:
+                  sys.exit("::error::Unable to read generated Android resources.")
+              if "default_web_client_id" not in resource_xml:
+                  continue
               try:
                   root = ET.parse(resource_file).getroot()
               except (OSError, ET.ParseError):

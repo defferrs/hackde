@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [36])
+@org.robolectric.annotation.Config(sdk = [35])
 class AuthViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var activity: Activity

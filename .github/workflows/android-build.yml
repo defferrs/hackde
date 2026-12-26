@@ -1,0 +1,353 @@
+name: Android debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '15859902'
+          packages: platform-tools
+
+      - name: Set up Gradle and cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Firebase client
+        id: configure_firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          config_path = pathlib.Path("app/google-services.json")
+          used_repo_fallback = False
+
+          if raw:
+              source_label = "GOOGLE_SERVICES_JSON secret"
+          elif config_path.is_file() and config_path.stat().st_size > 0:
+              raw = config_path.read_text(encoding="utf-8")
+              source_label = "app/google-services.json in repository"
+              used_repo_fallback = True
+              print("::warning::Using app/google-services.json committed in the repository temporarily. For long-term safety (especially on public repos), move it to the GOOGLE_SERVICES_JSON secret and remove the file from Git.")
+          else:
+              sys.exit("::error::Missing GOOGLE_SERVICES_JSON repository secret and no app/google-services.json found in repository.")
+
+          try:
+              config = json.loads(raw)
+          except (TypeError, json.JSONDecodeError):
+              sys.exit(f"::error::{source_label} must contain valid JSON.")
+          if not isinstance(config, dict) or not isinstance(config.get("client"), list):
+              sys.exit(f"::error::{source_label} has an invalid Firebase configuration structure.")
+          project_info = config.get("project_info", {})
+          if not isinstance(project_info, dict) or not project_info.get("project_id"):
+              sys.exit(f"::error::{source_label} is missing Firebase project information.")
+
+          expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
+          clients = config.get("client", [])
+          matching_clients = [
+              client for client in clients
+              if isinstance(client, dict)
+              and isinstance(client.get("client_info"), dict)
+              and isinstance(client["client_info"].get("android_client_info"), dict)
+              and client["client_info"]["android_client_info"].get("package_name")
+              == expected_package
+          ]
+          if not matching_clients:
+              sys.exit(f"::error::Firebase config ({source_label}) has no Android client for {expected_package}.")
+          if not any(
+              oauth.get("client_type") == 3
+              for client in matching_clients
+              for oauth in (client.get("oauth_client") or [])
+              if isinstance(oauth, dict)
+          ):
+              sys.exit(f"::error::Firebase config ({source_label}) is missing the Google OAuth web client.")
+
+          if not used_repo_fallback:
+              config_path.write_text(raw, encoding="utf-8")
+              config_path.chmod(0o600)
+          PY
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Verify generated Firebase OAuth resource
+        if: always() && !cancelled() && steps.configure_firebase.outcome == 'success'
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
+          config = json.loads(pathlib.Path("app/google-services.json").read_text(encoding="utf-8"))
+          matching_clients = [
+              item for item in config["client"]
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == expected_package
+          ]
+          web_client_ids = {
+              oauth["client_id"]
+              for client in matching_clients
+              for oauth in client.get("oauth_client", [])
+              if isinstance(oauth, dict) and oauth.get("client_type") == 3
+          }
+          if not web_client_ids:
+              sys.exit("::error::Firebase config has no web OAuth client for the application package.")
+
+          has_matching_resource = False
+          for resource_file in pathlib.Path("app/build").rglob("*.xml"):
+              if "default_web_client_id" not in resource_file.read_text(encoding="utf-8"):
+                  continue
+              root = ET.parse(resource_file).getroot()
+              has_matching_resource = has_matching_resource or any(
+                  element.attrib.get("name") == "default_web_client_id"
+                  and (element.text or "").strip() in web_client_ids
+                  and (element.text or "").strip().endswith(".apps.googleusercontent.com")
+                  for element in root.iter("string")
+              )
+          if not has_matching_resource:
+              sys.exit("::error::Generated default_web_client_id does not match the Firebase web OAuth client.")
+          PY
+
+      - name: Run debug lint
+        if: always() && !cancelled()
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Configure debug signing identity
+        if: always() && !cancelled()
+        id: configure_debug_signing
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ] \
+            || [ -z "$DEBUG_KEY_ALIAS" ] || [ -z "$DEBUG_KEY_PASSWORD" ]; then
+            echo "::error::Configure DEBUG_KEYSTORE_BASE64, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS, and DEBUG_KEY_PASSWORD repository secrets for stable debug signing."
+            exit 1
+          fi
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore; then
+            rm -f debug.keystore
+            echo "::error::DEBUG_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          chmod 600 debug.keystore
+          if [ ! -s debug.keystore ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 decoded to an empty keystore."
+            exit 1
+          fi
+          if [ "$DEBUG_KEYSTORE_PASSWORD" != "$DEBUG_KEY_PASSWORD" ]; then
+            echo "::warning::DEBUG_KEYSTORE_PASSWORD and DEBUG_KEY_PASSWORD differ. For PKCS12 keystores on JDK 17+, both passwords normally must match; if signing fails, rotate both secrets to match."
+          fi
+          alias_check_out="$(keytool -list -storetype PKCS12 -keystore debug.keystore \
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" \
+            -alias "$DEBUG_KEY_ALIAS" 2>&1 || true)"
+          if ! printf '%s\n' "$alias_check_out" | grep -q "PrivateKeyEntry"; then
+            store_list_out="$(keytool -list -storetype PKCS12 -keystore debug.keystore \
+              -storepass "$DEBUG_KEYSTORE_PASSWORD" 2>&1 || true)"
+            python3 - "$DEBUG_KEY_ALIAS" "$store_list_out" <<'PY'
+          import sys
+
+          configured_alias = sys.argv[1]
+          listing = sys.argv[2]
+          aliases = [
+              line.split(",", 1)[0].strip()
+              for line in listing.splitlines()
+              if "PrivateKeyEntry" in line or "trustedCertEntry" in line
+          ]
+          if aliases:
+              sys.exit(
+                  f"::error::Configured DEBUG_KEY_ALIAS '{configured_alias}' is missing or is not a PrivateKeyEntry in debug.keystore. "
+                  f"Aliases found: {', '.join(aliases)}."
+              )
+          sys.exit("::error::Invalid PKCS12 debug keystore, store password, or configured alias.")
+          PY
+          fi
+          echo "Verified PKCS12 PrivateKeyEntry exists for alias '$DEBUG_KEY_ALIAS'."
+
+      - name: Build debug APK
+        if: always() && !cancelled() && steps.configure_debug_signing.outcome == 'success'
+        id: assemble_debug_apk
+        env:
+          DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          gradle_file = pathlib.Path("app/build.gradle.kts")
+          if not gradle_file.is_file():
+              sys.exit("::error::Missing app/build.gradle.kts.")
+          content = gradle_file.read_text(encoding="utf-8")
+          required_tokens = [
+              'create("debugConfig")',
+              'storeType = "PKCS12"',
+              'System.getenv("DEBUG_KEYSTORE_PATH")',
+              'System.getenv("DEBUG_KEYSTORE_PASSWORD")',
+              'System.getenv("DEBUG_KEY_ALIAS")',
+              'System.getenv("DEBUG_KEY_PASSWORD")',
+          ]
+          missing = [tok for tok in required_tokens if tok not in content]
+          if missing:
+              sys.exit(
+                  "::error::app/build.gradle.kts debugConfig is missing required CI signing configuration tokens "
+                  f"(could silently fall back to default debug keystore): {', '.join(missing)}"
+              )
+          print("OK: app/build.gradle.kts debugConfig reads all DEBUG_* signing env vars with PKCS12.")
+          PY
+          rm -rf app/build/outputs/apk/debug \
+            app/build/intermediates/validate_signing_config/debug \
+            app/build/intermediates/signing_config_versions/debug
+          ./gradlew --no-daemon :app:processDebugGoogleServices :app:validateSigningDebug :app:assembleDebug
+
+      - name: Verify Firebase resources and debug APK
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
+        env:
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          key_info="$(keytool -list -v -storetype PKCS12 -keystore debug.keystore \
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS")"
+          signer_info="$("$build_tools/apksigner" verify --print-certs "$apk")"
+          package="$("$build_tools/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          python3 - "$apk" "$package" "$key_info" "$signer_info" "$DEBUG_KEY_ALIAS" <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+
+          apk_path = pathlib.Path(sys.argv[1])
+          package = sys.argv[2].strip()
+          key_info = sys.argv[3]
+          signer_info = sys.argv[4]
+          configured_alias = sys.argv[5].strip()
+          expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
+
+          if not apk_path.is_file() or apk_path.stat().st_size == 0:
+              sys.exit("::error::Debug APK was not created.")
+          if package != expected_package:
+              sys.exit(f"::error::Debug APK package name is '{package}', expected '{expected_package}'.")
+
+          def normalize_hex(value: str) -> str:
+              return re.sub(r"[^0-9A-Fa-f]", "", value).upper()
+
+          def fmt_hex(raw: str) -> str:
+              return ":".join(raw[i:i+2] for i in range(0, len(raw), 2)) if raw else "(empty)"
+
+          def extract_digest(text: str, pattern: str, expected_len: int) -> str:
+              m = re.search(pattern, text, flags=re.IGNORECASE)
+              if not m:
+                  return ""
+              cleaned = normalize_hex(m.group(1))
+              return cleaned if len(cleaned) == expected_len else ""
+
+          exp_sha1 = extract_digest(key_info, r"(?:^|\n)[ \t]*SHA1:[ \t]*([0-9A-Fa-f: \t]+)", 40)
+          exp_sha256 = extract_digest(key_info, r"(?:^|\n)[ \t]*SHA256:[ \t]*([0-9A-Fa-f: \t]+)", 64)
+          apk_sha1 = extract_digest(signer_info, r"certificate[ \t]+SHA-1[ \t]+digest:[ \t]*([0-9A-Fa-f: \t]+)", 40)
+          apk_sha256 = extract_digest(signer_info, r"certificate[ \t]+SHA-256[ \t]+digest:[ \t]*([0-9A-Fa-f: \t]+)", 64)
+
+          summary_lines = [
+              f"Configured keystore alias: {configured_alias}",
+              f"Expected keystore SHA-1: {fmt_hex(exp_sha1)}",
+              f"Expected keystore SHA-256: {fmt_hex(exp_sha256)}",
+              f"Actual APK SHA-1: {fmt_hex(apk_sha1)}",
+              f"Actual APK SHA-256: {fmt_hex(apk_sha256)}",
+          ]
+          for line in summary_lines:
+              print(line)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary_lines) + "\n")
+
+          if not exp_sha1 or not exp_sha256 or not apk_sha1 or not apk_sha256:
+              sys.exit(
+                  f"::error::Failed to parse signing fingerprints (alias='{configured_alias}'). "
+                  f"Expected SHA-1={fmt_hex(exp_sha1)}, Actual SHA-1={fmt_hex(apk_sha1)}, "
+                  f"Expected SHA-256={fmt_hex(exp_sha256)}, Actual SHA-256={fmt_hex(apk_sha256)}."
+              )
+
+          if exp_sha1 != apk_sha1 or exp_sha256 != apk_sha256:
+              sys.exit(
+                  f"::error::APK signing certificate does not match the configured persistent debug keystore (alias='{configured_alias}'). "
+                  f"Expected SHA-1={fmt_hex(exp_sha1)} vs Actual SHA-1={fmt_hex(apk_sha1)}; "
+                  f"Expected SHA-256={fmt_hex(exp_sha256)} vs Actual SHA-256={fmt_hex(apk_sha256)}."
+              )
+
+          config = json.loads(pathlib.Path("app/google-services.json").read_text(encoding="utf-8"))
+          matching_clients = [
+              item for item in config.get("client", [])
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == expected_package
+          ]
+          registered_sha1s = set()
+          for client in matching_clients:
+              for oauth in client.get("oauth_client") or []:
+                  if not isinstance(oauth, dict) or oauth.get("client_type") != 1:
+                      continue
+                  android_info = oauth.get("android_info") if isinstance(oauth.get("android_info"), dict) else {}
+                  android_pkg = android_info.get("package_name")
+                  if android_pkg and android_pkg != expected_package:
+                      continue
+                  cert_hash = android_info.get("certificate_hash") or oauth.get("certificate_hash")
+                  if isinstance(cert_hash, str) and cert_hash.strip():
+                      registered_sha1s.add(normalize_hex(cert_hash))
+          if apk_sha1 not in registered_sha1s:
+              registered_list = ", ".join(fmt_hex(h) for h in sorted(registered_sha1s)) or "(none)"
+              sys.exit(
+                  f"::error::APK SHA-1 ({fmt_hex(apk_sha1)}) is not registered in the Firebase Android OAuth client for {expected_package}. "
+                  f"Currently registered SHA-1: {registered_list}. "
+                  f"Add SHA-1: {fmt_hex(apk_sha1)} (and recommended SHA-256: {fmt_hex(apk_sha256)}) in Firebase Console -> Project settings -> Your apps, "
+                  f"re-download google-services.json, and update the GOOGLE_SERVICES_JSON repository secret (or repo file temporarily)."
+              )
+          print("OK: APK signing certificate matches persistent debug keystore and is registered in Firebase.")
+          PY
+
+      - name: Upload debug APK
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hackde-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

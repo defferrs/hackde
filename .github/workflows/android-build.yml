@@ -132,15 +132,21 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          resources = pathlib.Path(
-              "app/build/generated/res/google-services/debug/values/values.xml"
-          )
-          try:
-              root = ET.parse(resources).getroot()
-          except (OSError, ET.ParseError):
-              sys.exit("::error::Google Services did not generate valid debug resources.")
-          web_client_id = root.find("./string[@name='default_web_client_id']")
-          if web_client_id is None or not (web_client_id.text or "").strip():
+          generated_resources = pathlib.Path("app/build/generated/res/google-services")
+          if not generated_resources.is_dir():
+              sys.exit("::error::Google Services did not generate debug resources.")
+          has_web_client_id = False
+          for resource_file in generated_resources.rglob("*.xml"):
+              try:
+                  root = ET.parse(resource_file).getroot()
+              except (OSError, ET.ParseError):
+                  sys.exit("::error::Google Services generated invalid debug resources.")
+              has_web_client_id = has_web_client_id or any(
+                  element.attrib.get("name") == "default_web_client_id"
+                  and (element.text or "").strip()
+                  for element in root.iter("string")
+              )
+          if not has_web_client_id:
               sys.exit("::error::Generated default_web_client_id resource is missing.")
           apk = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
           if not apk.is_file() or apk.stat().st_size == 0:

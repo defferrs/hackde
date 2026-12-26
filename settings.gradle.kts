@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Ethical Security"
+rootProject.name = "Hackde"
 
 include(":app")

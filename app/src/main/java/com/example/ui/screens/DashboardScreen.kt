@@ -110,7 +110,7 @@ fun DashboardScreen(
             ) {
                 AsyncImage(
                     model = R.drawable.img_security_hero,
-                    contentDescription = "Ethical Security Overview Banner",
+                    contentDescription = "Hackde Overview Banner",
                     placeholder = previewPainter,
                     error = previewPainter,
                     contentScale = ContentScale.Crop,
@@ -139,13 +139,16 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = ElectricBlue,
-                            modifier = Modifier.size(18.dp)
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.ic_hackde_logo),
+                            contentDescription = "Hackde logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, ElectricBlue.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             strings.appName,
                             style = MaterialTheme.typography.labelLarge,

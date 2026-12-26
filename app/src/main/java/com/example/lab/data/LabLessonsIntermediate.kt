@@ -251,8 +251,8 @@ object LabLessonsIntermediate {
                 Scope Guard -> Allow only https:// + trusted domain -> Resolve DNS -> Block 169.254.169.254 & RFC1918
             """.trimIndent(),
             safeDemonstration = LocalizedText(
-                "Lihat implementasi nyata ScopeValidator di aplikasi Ethical Security yang secara permanen memblokir 169.254.169.254.",
-                "Study how ScopeValidator in Ethical Security permanently blocks 169.254.169.254."
+                "Lihat implementasi nyata ScopeValidator di aplikasi Hackde yang secara permanen memblokir 169.254.169.254.",
+                "Study how ScopeValidator in Hackde permanently blocks 169.254.169.254."
             ),
             commonMistakes = LocalizedText(
                 "Hanya memblokir string 'localhost' tanpa memeriksa hasil resolusi DNS atau redirect HTTP.",

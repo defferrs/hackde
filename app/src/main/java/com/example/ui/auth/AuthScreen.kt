@@ -281,7 +281,7 @@ fun AuthScreen(
             ) {
                 AsyncImage(
                     model = R.drawable.img_security_hero,
-                    contentDescription = "Ethical Security banner",
+                    contentDescription = "Hackde banner",
                     placeholder = previewPainter,
                     error = previewPainter,
                     contentScale = ContentScale.Crop,
@@ -304,13 +304,16 @@ fun AuthScreen(
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = ElectricBlue,
-                            modifier = Modifier.size(22.dp)
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.ic_hackde_logo),
+                            contentDescription = "Hackde logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, ElectricBlue.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = strings.appName.uppercase(),
                             style = MaterialTheme.typography.titleLarge,

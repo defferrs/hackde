@@ -398,8 +398,8 @@ object LabLessonsBeginner {
             estimatedMinutes = 8,
             owaspRef = "OWASP Top 10 (2021)",
             learningObjectives = LocalizedText(
-                "• Memahami fungsi daftar OWASP Top 10 sebagai peta risiko aplikasi web.\n• Menghubungkan kategori OWASP dengan modul asesmen di Ethical Security.",
-                "• Understand OWASP Top 10 as a web risk awareness map.\n• Connect OWASP categories to assessment modules in Ethical Security."
+                "• Memahami fungsi daftar OWASP Top 10 sebagai peta risiko aplikasi web.\n• Menghubungkan kategori OWASP dengan modul asesmen di Hackde.",
+                "• Understand OWASP Top 10 as a web risk awareness map.\n• Connect OWASP categories to assessment modules in Hackde."
             ),
             simpleExplanation = LocalizedText(
                 "OWASP Top 10 adalah daftar 10 kategori risiko aplikasi web paling umum yang disusun komunitas keamanan dunia agar pemula dan tim pengembang tahu mana yang harus diprioritaskan.",

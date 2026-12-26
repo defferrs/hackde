@@ -825,7 +825,7 @@ class EthicalSecurityViewModel(
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = exported.mimeType
                     putExtra(Intent.EXTRA_STREAM, exported.contentUri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Ethical Security Report: ${assessment.targetName}")
+                    putExtra(Intent.EXTRA_SUBJECT, "Hackde Report: ${assessment.targetName}")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share Security Report"))
@@ -868,14 +868,14 @@ class EthicalSecurityViewModel(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val ch = NotificationChannel(
                     NOTIF_CHANNEL_ID,
-                    "Ethical Security Assessments",
+                    "Hackde Assessments",
                     NotificationManager.IMPORTANCE_DEFAULT
                 )
                 nm.createNotificationChannel(ch)
             }
             val notif = NotificationCompat.Builder(appContext, NOTIF_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Ethical Security")
+                .setContentTitle("Hackde")
                 .setContentText("Assessment done: $targetName ($findingsCount findings)")
                 .setAutoCancel(true)
                 .build()

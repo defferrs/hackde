@@ -84,7 +84,7 @@ object ReportGenerator {
 
     private fun buildJson(assessment: Assessment, findings: List<SecurityFinding>): String {
         val root = JSONObject().apply {
-            put("platform", "Ethical Security")
+            put("platform", "Hackde")
             put("generatedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
             put("assessment", JSONObject().apply {
                 put("id", assessment.id)
@@ -143,7 +143,7 @@ object ReportGenerator {
         sb.append(
             """
             <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
-            <title>Ethical Security Report - ${escapeHtml(assessment.targetName)}</title>
+            <title>Hackde Report - ${escapeHtml(assessment.targetName)}</title>
             <style>
             body{font-family:system-ui,-apple-system,sans-serif;background:#070B14;color:#F1F5F9;margin:0;padding:32px;line-height:1.5;}
             .card{background:#0F1629;border:1px solid #243254;border-radius:14px;padding:20px;margin-bottom:18px;}
@@ -156,7 +156,7 @@ object ReportGenerator {
             </style></head><body>
             """.trimIndent()
         )
-        sb.append("<div class='card'><h1>Ethical Security — Assessment Report</h1>")
+        sb.append("<div class='card'><h1>Hackde — Assessment Report</h1>")
         sb.append("<p><strong>Target:</strong> ${escapeHtml(assessment.targetName)} (${escapeHtml(assessment.targetUrl)})<br/>")
         sb.append("<strong>Mode:</strong> ${escapeHtml(assessment.mode)} &nbsp;|&nbsp; <strong>Status:</strong> ${escapeHtml(assessment.status)}</p>")
         sb.append("<p>${escapeHtml(buildExecutiveSummary(assessment, findings))}</p>")
@@ -251,7 +251,7 @@ object ReportGenerator {
             }
         }
 
-        canvas.drawText("Ethical Security — Assessment Report", margin, y, titlePaint)
+        canvas.drawText("Hackde — Assessment Report", margin, y, titlePaint)
         y += 24f
         drawWrapped("Target: ${assessment.targetName} (${assessment.targetUrl})", bodyPaint)
         drawWrapped("Mode: ${assessment.mode} | Status: ${assessment.status}", bodyPaint)

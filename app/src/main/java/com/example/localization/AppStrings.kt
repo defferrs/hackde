@@ -264,9 +264,9 @@ data class AppStrings(
 
 val IndonesianStrings = AppStrings(
     languageCode = "id",
-    appName = "Ethical Security",
+    appName = "Hackde",
     tagline = "Asesmen Keamanan Siber Berbasis Bukti & AI",
-    authTitle = "Masuk ke Ethical Security",
+    authTitle = "Masuk ke Hackde",
     authSubtitle = "Platform asesmen kerentanan, verifikasi bukti teknis, pelaporan, dan remediasi kode yang aman untuk sistem resmi Anda.",
     authAuthorizedOnlyNotice = "Hanya gunakan pada situs web, aplikasi, dan kode sumber yang Anda miliki atau memiliki izin tertulis resmi.",
     signInWithGoogle = "Masuk dengan Google",
@@ -505,9 +505,9 @@ val IndonesianStrings = AppStrings(
 
 val EnglishStrings = AppStrings(
     languageCode = "en",
-    appName = "Ethical Security",
+    appName = "Hackde",
     tagline = "Evidence-Based AI Cybersecurity Assessment",
-    authTitle = "Sign in to Ethical Security",
+    authTitle = "Sign in to Hackde",
     authSubtitle = "Vulnerability assessment, technical evidence verification, professional reporting, and safe code remediation for authorized systems.",
     authAuthorizedOnlyNotice = "Use only on websites, web apps, and source code you own or have explicit written authorization to assess.",
     signInWithGoogle = "Sign in with Google",

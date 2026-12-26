@@ -96,7 +96,7 @@ fun LabAiTutorSection(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (isEnglish) {
-                        "Powered by Ethical Security's shared GeminiAiEngine via Firebase AI Logic. Responses always separate actual scenario evidence from AI explanations."
+                        "Powered by Hackde's shared GeminiAiEngine via Firebase AI Logic. Responses always separate actual scenario evidence from AI explanations."
                     } else {
                         "Terhubung ke GeminiAiEngine melalui Firebase AI Logic. Jawaban selalu memisahkan bukti skenario nyata dari penjelasan/asumsi AI."
                     },

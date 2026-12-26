@@ -146,6 +146,18 @@ fun VulnerabilitiesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2
                         )
+                        if (finding.vulnerabilityCategory.isNotBlank() || finding.detectionMethod.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                listOfNotNull(
+                                    finding.vulnerabilityCategory.takeIf { it.isNotBlank() },
+                                    finding.detectionMethod.takeIf { it.isNotBlank() }
+                                ).joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricBlue.copy(alpha = 0.85f),
+                                maxLines = 1
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),

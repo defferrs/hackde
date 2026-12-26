@@ -22,7 +22,7 @@ object SecurityModuleCatalog {
             descEn = "Passively inspects HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and COOP headers.",
             supportedType = "WEBSITE / WEB_APP / API",
             requiredPermissions = "INTERNET",
-            status = ModuleSupportStatus.IMPLEMENTED,
+            status = ModuleSupportStatus.READY,
             limitationsId = "Hanya memeriksa respons endpoint root/yang dimasukkan; halaman di balik login tidak diuji otomatis.",
             limitationsEn = "Inspects only the supplied endpoint response; authenticated pages are not crawled."
         ),
@@ -34,7 +34,7 @@ object SecurityModuleCatalog {
             descEn = "Performs a TLS handshake to inspect protocol version, cipher suite, certificate issuer, expiry, and hostname validity.",
             supportedType = "WEBSITE / WEB_APP / API / NETWORK_CONFIG",
             requiredPermissions = "INTERNET",
-            status = ModuleSupportStatus.IMPLEMENTED,
+            status = ModuleSupportStatus.READY,
             limitationsId = "Tidak melakukan pengujian serangan kriptografi aktif seperti Downgrade/Heartbleed.",
             limitationsEn = "Does not run active cryptographic downgrade or exploit probes."
         ),
@@ -46,7 +46,7 @@ object SecurityModuleCatalog {
             descEn = "Analyzes Set-Cookie headers for Secure, HttpOnly, and SameSite attributes.",
             supportedType = "WEBSITE / WEB_APP",
             requiredPermissions = "INTERNET",
-            status = ModuleSupportStatus.IMPLEMENTED,
+            status = ModuleSupportStatus.READY,
             limitationsId = "Cookie sesi yang hanya dibuat setelah login/JS client-side tidak akan terlihat.",
             limitationsEn = "Session cookies issued only post-login or via client-side JS will not appear."
         ),
@@ -58,7 +58,7 @@ object SecurityModuleCatalog {
             descEn = "Detects server version banners (Server, X-Powered-By, X-AspNet-Version) and permissive wildcard CORS headers.",
             supportedType = "WEBSITE / WEB_APP / API",
             requiredPermissions = "INTERNET",
-            status = ModuleSupportStatus.IMPLEMENTED,
+            status = ModuleSupportStatus.READY,
             limitationsId = "Hanya mengamati header HTTP publik yang dikembalikan pada permintaan GET aman.",
             limitationsEn = "Observes only public HTTP headers returned on a single safe GET request."
         ),
@@ -70,7 +70,7 @@ object SecurityModuleCatalog {
             descEn = "Locally scans Kotlin, Java, JS/TS, Python, PHP, Go, C#, C/C++ for hardcoded secrets, weak crypto, raw SQL concatenation, XSS sinks, and insecure configs.",
             supportedType = "SOURCE_CODE",
             requiredPermissions = "Storage Access Framework (tanpa izin penyimpanan luas)",
-            status = ModuleSupportStatus.IMPLEMENTED,
+            status = ModuleSupportStatus.READY,
             limitationsId = "Analisis berbasis pola statis dapat menghasilkan false positive; selalu tinjau konteks kode secara manual.",
             limitationsEn = "Pattern-based static analysis may yield false positives; always review code context manually."
         ),
@@ -88,31 +88,57 @@ object SecurityModuleCatalog {
         ),
         SecurityTestingModule(
             id = MOD_ACTIVE_WEB,
-            nameId = "Uji Aktif OWASP (SQLi/XSS/CSRF/SSRF/IDOR)",
-            nameEn = "Active Web Probes (SQLi/XSS/CSRF/SSRF/IDOR)",
-            descId = "Membutuhkan backend pekerja terisolasi & lingkungan lab khusus untuk pengujian payload terkendali.",
-            descEn = "Requires an isolated backend worker and dedicated staging lab environment for controlled verification.",
-            supportedType = "WEB_APP (Lab Khusus)",
-            requiredPermissions = "Backend Worker Terisolasi",
-            status = ModuleSupportStatus.PLANNED_LAB_ONLY,
-            limitationsId = "TIDAK DIJALANKAN dari perangkat Android demi keamanan dan pencegahan pengujian intrusif.",
-            limitationsEn = "NOT executed from the Android client for safety and non-destructive compliance."
+            nameId = "Uji Keamanan Web Aktif (Non-Destruktif)",
+            nameEn = "Active Web Security Testing (Non-Destructive)",
+            descId = "Uji CORS origin acak, metode HTTP OPTIONS (TRACE/PUT/DELETE), inspeksi form HTML/anti-CSRF, keamanan API, robots.txt/security.txt, dan indikator refleksi kanari alfanumerik aman.",
+            descEn = "Runs arbitrary-origin CORS probes, HTTP OPTIONS method exposure checks, HTML form/anti-CSRF inspection, API hygiene, robots.txt/security.txt review, and harmless alphanumeric canary reflection indicators.",
+            supportedType = "WEBSITE / WEB_APP / API",
+            requiredPermissions = "INTERNET (Otorisasi Wajib)",
+            status = ModuleSupportStatus.READY,
+            limitationsId = "Tidak menjalankan payload eksploitasi SQLi/XSS/SSRF/RCE, brute-force, atau akses data pengguna nyata. Pengujian destruktif ditandai tidak didukung.",
+            limitationsEn = "Never runs exploit payloads (SQLi/XSS/SSRF/RCE), brute force, or unauthorized data access. Destructive checks are explicitly unsupported."
         ),
         SecurityTestingModule(
             id = MOD_NETWORK_DISCOVERY,
-            nameId = "Penemuan Host & Layanan Jaringan",
-            nameEn = "Network Host & Service Discovery",
-            descId = "Pemindaian rentang CIDR/jaringan penuh membutuhkan agen jaringan resmi terotorisasi.",
-            descEn = "Full CIDR host discovery and service fingerprinting require an authorized network assessment agent.",
-            supportedType = "NETWORK_CONFIG (Lab Khusus)",
-            requiredPermissions = "Agen Jaringan Resmi",
-            status = ModuleSupportStatus.PLANNED_LAB_ONLY,
-            limitationsId = "Belum diimplementasikan di perangkat mobile; tidak pernah dilaporkan sebagai selesai.",
-            limitationsEn = "Not implemented on mobile; never reported as completed."
+            nameId = "Penemuan Jaringan & Layanan (Otorisasi)",
+            nameEn = "Authorized Network & Service Discovery",
+            descId = "Inspeksi antarmuka lokal, penemuan host subnet privat RFC1918 (maks /24) atau loopback, dan pemeriksaan eksposur port TCP umum dengan batas laju & timeout aman.",
+            descEn = "Inspects local interfaces, discovers hosts across authorized RFC1918 private subnets (max /24) or loopback, and checks common TCP service exposure with rate limits & timeouts.",
+            supportedType = "NETWORK_CONFIG",
+            requiredPermissions = "INTERNET, ACCESS_NETWORK_STATE",
+            status = ModuleSupportStatus.READY,
+            limitationsId = "Dibatasi untuk jaringan privat RFC1918/loopback (maks 254 host). Pemindaian internet publik, SYN flood, dan eksploitasi layanan tidak didukung.",
+            limitationsEn = "Restricted to private RFC1918/loopback scopes (max 254 hosts). Public internet sweeping, SYN floods, and service exploitation are unsupported."
         )
     )
 
     fun defaultAutonomousModules(): List<String> = listOf(
-        MOD_HEADERS, MOD_TLS, MOD_COOKIES, MOD_EXPOSURE
+        MOD_HEADERS, MOD_TLS, MOD_COOKIES, MOD_EXPOSURE, MOD_ACTIVE_WEB
     )
+
+    fun plannedChecksSummary(selectedModules: List<String>, isEnglish: Boolean): List<String> {
+        val checks = mutableListOf<String>()
+        if (MOD_HEADERS in selectedModules) {
+            checks += if (isEnglish) "HTTP Security Headers (HSTS, CSP, X-Frame-Options, XCTO, Referrer, Permissions)" else "Header Keamanan HTTP (HSTS, CSP, X-Frame-Options, XCTO, Referrer, Permissions)"
+        }
+        if (MOD_TLS in selectedModules) {
+            checks += if (isEnglish) "TLS handshake, protocol version, cipher, certificate expiry & SAN" else "Jabat tangan TLS, versi protokol, cipher, kedaluwarsa & SAN sertifikat"
+        }
+        if (MOD_COOKIES in selectedModules) {
+            checks += if (isEnglish) "Set-Cookie Secure, HttpOnly, and SameSite flags" else "Flag Secure, HttpOnly, dan SameSite pada Set-Cookie"
+        }
+        if (MOD_EXPOSURE in selectedModules) {
+            checks += if (isEnglish) "Server/framework version banners & wildcard CORS" else "Banner versi server/framework & CORS wildcard"
+        }
+        if (MOD_ACTIVE_WEB in selectedModules) {
+            checks += if (isEnglish) "CORS arbitrary-origin probe, HTTP OPTIONS (TRACE/PUT/DELETE)" else "Probe CORS origin acak & metode HTTP OPTIONS (TRACE/PUT/DELETE)"
+            checks += if (isEnglish) "HTML form anti-CSRF token & verbose error/mixed-content check" else "Pemeriksaan token anti-CSRF form HTML & error verbose/mixed-content"
+            checks += if (isEnglish) "API Content-Type, Cache-Control & robots.txt / security.txt check" else "Pemeriksaan Content-Type/Cache-Control API & robots.txt / security.txt"
+            checks += if (isEnglish) "Harmless alphanumeric canary reflection check (?es_check=escanary7391)" else "Uji refleksi kanari alfanumerik aman (?es_check=escanary7391)"
+        }
+        if (MOD_NETWORK_DISCOVERY in selectedModules) {
+            checks += if (isEnglish) "Authorized RFC1918/loopback TCP reachability & common service exposure" else "Keterjangkauan TCP & eksposur port layanan umum (jaringan privat/loopback)"
+        }
+        return checks
+    }
 }

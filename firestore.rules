@@ -107,6 +107,8 @@ service cloud.firestore {
         isOptionalString(data, 'potentialImpact', 3000) &&
         isOptionalString(data, 'remediationAdvice', 6000) &&
         isOptionalString(data, 'moduleName', 120) &&
+        isOptionalString(data, 'vulnerabilityCategory', 120) &&
+        isOptionalString(data, 'detectionMethod', 160) &&
         isOptionalString(data, 'sourceFilePath', 500) &&
         (!('sourceLineNumber' in data) || (data.sourceLineNumber is int && data.sourceLineNumber >= 0 && data.sourceLineNumber <= 1000000)) &&
         isValidTimestamp(data.createdAt) &&
@@ -205,7 +207,7 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(findingId);
         allow create: if isOwner(userId) && isValidId(findingId) &&
           incoming().keys().hasAll(['userId', 'assessmentId', 'targetId', 'targetName', 'title', 'description', 'affectedComponent', 'severity', 'confidence', 'classification', 'evidenceOrigin', 'aiAnalyzed', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'assessmentId', 'targetId', 'targetName', 'title', 'description', 'affectedComponent', 'severity', 'confidence', 'cvssScore', 'classification', 'evidenceOrigin', 'cweId', 'owaspRef', 'cveRef', 'evidenceCollected', 'reproductionPrereqs', 'safeVerificationSteps', 'expectedBehavior', 'observedBehavior', 'technicalExplanation', 'potentialImpact', 'remediationAdvice', 'moduleName', 'sourceFilePath', 'sourceLineNumber', 'aiAnalyzed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'assessmentId', 'targetId', 'targetName', 'title', 'description', 'affectedComponent', 'severity', 'confidence', 'cvssScore', 'classification', 'evidenceOrigin', 'cweId', 'owaspRef', 'cveRef', 'evidenceCollected', 'reproductionPrereqs', 'safeVerificationSteps', 'expectedBehavior', 'observedBehavior', 'technicalExplanation', 'potentialImpact', 'remediationAdvice', 'moduleName', 'vulnerabilityCategory', 'detectionMethod', 'sourceFilePath', 'sourceLineNumber', 'aiAnalyzed', 'createdAt', 'updatedAt']) &&
           isValidFinding(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(findingId) &&
           isValidFinding(incoming(), userId) &&

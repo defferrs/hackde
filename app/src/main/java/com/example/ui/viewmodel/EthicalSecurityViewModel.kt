@@ -30,6 +30,10 @@ import com.example.data.model.ReportFormat
 import com.example.data.model.SecurityFinding
 import com.example.data.model.SecurityReportRecord
 import com.example.data.model.UserSettings
+import com.example.data.model.ModuleSupportStatus
+import com.example.engine.DiscoveredHostResult
+import com.example.engine.LocalNetworkInterfaceInfo
+import com.example.engine.NetworkDiscoveryEngine
 import com.example.engine.ReportGenerator
 import com.example.engine.SecurityTestingEngine
 import com.example.engine.StaticAnalysisMatch
@@ -60,6 +64,20 @@ data class LiveScanState(
     val errorCount: Int = 0,
     val elapsedMs: Long = 0L,
     val statusText: String = "",
+    val limitations: String = ""
+)
+
+data class LiveNetworkDiscoveryState(
+    val running: Boolean = false,
+    val executionState: ModuleSupportStatus = ModuleSupportStatus.READY,
+    val stage: String = "",
+    val scope: String = "",
+    val scannedHosts: Int = 0,
+    val totalHosts: Int = 0,
+    val findingsCount: Int = 0,
+    val errorCount: Int = 0,
+    val elapsedMs: Long = 0L,
+    val discoveredHosts: List<DiscoveredHostResult> = emptyList(),
     val limitations: String = ""
 )
 
@@ -143,6 +161,12 @@ class EthicalSecurityViewModel(
     private val _liveScan = MutableStateFlow(LiveScanState())
     val liveScan: StateFlow<LiveScanState> = _liveScan.asStateFlow()
 
+    private val _networkInterfaces = MutableStateFlow<List<LocalNetworkInterfaceInfo>>(emptyList())
+    val networkInterfaces: StateFlow<List<LocalNetworkInterfaceInfo>> = _networkInterfaces.asStateFlow()
+
+    private val _liveDiscovery = MutableStateFlow(LiveNetworkDiscoveryState())
+    val liveDiscovery: StateFlow<LiveNetworkDiscoveryState> = _liveDiscovery.asStateFlow()
+
     private val _aiStreamingText = MutableStateFlow<String?>(null)
     val aiStreamingText: StateFlow<String?> = _aiStreamingText.asStateFlow()
 
@@ -159,6 +183,11 @@ class EthicalSecurityViewModel(
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
     private var activeScanJob: Job? = null
+    private var activeDiscoveryJob: Job? = null
+
+    init {
+        refreshLocalInterfaces()
+    }
 
     fun clearBanner() {
         _bannerMessage.value = null
@@ -393,6 +422,154 @@ class EthicalSecurityViewModel(
 
     fun cancelActiveAssessment() {
         activeScanJob?.cancel()
+    }
+
+    // --- Authorized Network Discovery ---
+    fun refreshLocalInterfaces() {
+        _networkInterfaces.value = testingEngine.networkDiscoveryEngine.getLocalNetworkInterfaces()
+    }
+
+    fun startNetworkDiscovery(
+        scopeInput: String,
+        useFullServices: Boolean
+    ) {
+        if (activeDiscoveryJob?.isActive == true) {
+            _bannerMessage.value = "Network discovery is already running."
+            return
+        }
+        val ports = if (useFullServices) NetworkDiscoveryEngine.SERVICE_PORTS else NetworkDiscoveryEngine.ESSENTIAL_PORTS
+        activeDiscoveryJob = viewModelScope.launch {
+            val startMs = System.currentTimeMillis()
+            val syntheticTarget = AuthorizedTarget(
+                id = "network_discovery",
+                name = "Network Discovery ($scopeInput)",
+                targetType = "NETWORK_CONFIG",
+                urlOrScope = scopeInput.trim(),
+                authorizationConfirmed = true,
+                allowPrivateAddresses = true
+            )
+            val createdId = repository.createAssessment(
+                Assessment(
+                    targetId = syntheticTarget.id,
+                    targetName = syntheticTarget.name,
+                    targetUrl = scopeInput.trim(),
+                    mode = AssessmentMode.CUSTOM.name,
+                    status = AssessmentStatus.RUNNING.name,
+                    currentStage = "Validating network scope",
+                    selectedModules = listOf(com.example.engine.SecurityModuleCatalog.MOD_NETWORK_DISCOVERY),
+                    pendingChecks = 1L
+                )
+            ).getOrElse { e ->
+                _bannerMessage.value = e.localizedMessage ?: "Failed to create discovery assessment."
+                return@launch
+            }
+
+            _liveDiscovery.value = LiveNetworkDiscoveryState(
+                running = true,
+                executionState = ModuleSupportStatus.RUNNING,
+                stage = "Validating scope...",
+                scope = scopeInput.trim()
+            )
+            repository.addAuditLog(
+                action = "NETWORK_DISCOVERY_STARTED",
+                target = scopeInput.trim(),
+                detail = "Ports=${ports.size}",
+                severity = "INFO"
+            )
+
+            try {
+                val res = testingEngine.networkDiscoveryEngine.runAuthorizedDiscovery(
+                    scopeInput = scopeInput,
+                    portsToCheck = ports,
+                    assessmentId = createdId,
+                    target = syntheticTarget,
+                    timeoutMs = 350,
+                    rateLimitMs = 15L,
+                    maxConcurrency = 12
+                ) { stage, scanned, total, hosts, foundCount ->
+                    _liveDiscovery.value = _liveDiscovery.value.copy(
+                        stage = stage,
+                        scannedHosts = scanned,
+                        totalHosts = total,
+                        discoveredHosts = hosts,
+                        findingsCount = foundCount,
+                        elapsedMs = System.currentTimeMillis() - startMs
+                    )
+                }
+
+                for (f in res.findings) {
+                    repository.addFinding(f)
+                }
+
+                val assessStatus = when (res.executionState) {
+                    ModuleSupportStatus.FAILED -> AssessmentStatus.FAILED.name
+                    else -> AssessmentStatus.COMPLETED.name
+                }
+                repository.updateAssessmentProgress(
+                    assessmentId = createdId,
+                    status = assessStatus,
+                    currentStage = res.executionState.name,
+                    completedChecks = res.completedChecks.toLong(),
+                    pendingChecks = 0L,
+                    findingsCount = res.findings.size.toLong(),
+                    errorCount = res.errorCount.toLong(),
+                    elapsedMs = res.elapsedMs,
+                    aiSummary = res.observationsSummary.take(4000),
+                    limitations = res.limitations
+                )
+
+                _liveDiscovery.value = LiveNetworkDiscoveryState(
+                    running = false,
+                    executionState = res.executionState,
+                    stage = res.executionState.name,
+                    scope = res.normalizedScope,
+                    scannedHosts = res.completedChecks,
+                    totalHosts = res.completedChecks,
+                    findingsCount = res.findings.size,
+                    errorCount = res.errorCount,
+                    elapsedMs = res.elapsedMs,
+                    discoveredHosts = res.discoveredHosts,
+                    limitations = res.limitations
+                )
+                repository.addAuditLog(
+                    action = "NETWORK_DISCOVERY_${res.executionState.name}",
+                    target = res.normalizedScope,
+                    detail = "Hosts=${res.discoveredHosts.size}, Findings=${res.findings.size}, Errors=${res.errorCount}",
+                    severity = if (res.errorCount > 0) "WARNING" else "INFO"
+                )
+            } catch (e: CancellationException) {
+                repository.updateAssessmentProgress(
+                    assessmentId = createdId,
+                    status = AssessmentStatus.CANCELLED.name,
+                    currentStage = "CANCELLED",
+                    completedChecks = _liveDiscovery.value.scannedHosts.toLong(),
+                    pendingChecks = (_liveDiscovery.value.totalHosts - _liveDiscovery.value.scannedHosts).coerceAtLeast(0).toLong(),
+                    findingsCount = _liveDiscovery.value.findingsCount.toLong(),
+                    errorCount = _liveDiscovery.value.errorCount.toLong(),
+                    elapsedMs = System.currentTimeMillis() - startMs
+                )
+                repository.addAuditLog("NETWORK_DISCOVERY_CANCELLED", scopeInput.trim(), "Stopped by user", "WARNING")
+                _liveDiscovery.value = _liveDiscovery.value.copy(
+                    running = false,
+                    executionState = ModuleSupportStatus.PARTIAL,
+                    stage = "CANCELLED"
+                )
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Network discovery failed", e)
+                _liveDiscovery.value = _liveDiscovery.value.copy(
+                    running = false,
+                    executionState = ModuleSupportStatus.FAILED,
+                    stage = "FAILED",
+                    limitations = e.localizedMessage.orEmpty()
+                )
+                _bannerMessage.value = e.localizedMessage ?: "Network discovery failed."
+            }
+        }
+    }
+
+    fun cancelNetworkDiscovery() {
+        activeDiscoveryJob?.cancel()
     }
 
     // --- Findings & AI Agent Orchestration ---

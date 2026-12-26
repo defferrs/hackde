@@ -21,13 +21,16 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
+import com.example.data.model.ModuleSupportStatus
+
 data class AssessmentExecutionResult(
     val findings: List<SecurityFinding>,
     val completedChecks: Int,
     val errorCount: Int,
     val limitations: String,
     val observationsSummary: String,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    val executionState: ModuleSupportStatus = ModuleSupportStatus.COMPLETED
 )
 
 data class StaticAnalysisMatch(
@@ -52,6 +55,9 @@ class SecurityTestingEngine {
         .followSslRedirects(false)
         .build()
 
+    private val activeWebEngine = ActiveWebTestingEngine(httpClient)
+    val networkDiscoveryEngine = NetworkDiscoveryEngine()
+
     private fun utcTimestamp(): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
@@ -68,6 +74,7 @@ class SecurityTestingEngine {
         assessmentId: String,
         selectedModules: List<String>,
         rateLimitDelayMs: Long,
+        allowLoopbackHttpForTest: Boolean = false,
         onProgress: suspend (stage: String, completed: Int, pending: Int, found: Int, errors: Int) -> Unit
     ): AssessmentExecutionResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
@@ -82,23 +89,26 @@ class SecurityTestingEngine {
                 SecurityModuleCatalog.MOD_HEADERS,
                 SecurityModuleCatalog.MOD_TLS,
                 SecurityModuleCatalog.MOD_COOKIES,
-                SecurityModuleCatalog.MOD_EXPOSURE
+                SecurityModuleCatalog.MOD_EXPOSURE,
+                SecurityModuleCatalog.MOD_ACTIVE_WEB,
+                SecurityModuleCatalog.MOD_NETWORK_DISCOVERY
             )
         }
         val skippedLabModules = selectedModules - runnableModules.toSet()
         if (skippedLabModules.isNotEmpty()) {
             limitationsList.add(
-                "Skipped unsupported/lab-only modules: ${skippedLabModules.joinToString(", ")}. Never reported as completed."
+                "Skipped unsupported modules: ${skippedLabModules.joinToString(", ")}. Never reported as completed."
             )
         }
 
-        // Step 1: Mandatory Scope & SSRF validation
-        val totalChecks = runnableModules.size + 1
-        onProgress("Scope & DNS Validation", completed, totalChecks - completed, findings.size, errors)
+        val activeStepCount = if (SecurityModuleCatalog.MOD_ACTIVE_WEB in runnableModules) 4 else 0
+        val totalChecks = runnableModules.size + 1 + activeStepCount
+        onProgress("Scope & DNS Validation", completed, (totalChecks - completed).coerceAtLeast(0), findings.size, errors)
         val scope = ScopeValidator.validateUrlTarget(
             rawUrl = target.urlOrScope,
             allowPrivateAddresses = target.allowPrivateAddresses,
-            excludedPathsCsv = target.excludedPaths
+            excludedPathsCsv = target.excludedPaths,
+            allowLoopbackHttpForTest = allowLoopbackHttpForTest
         )
         completed++
 
@@ -110,7 +120,8 @@ class SecurityTestingEngine {
                 errorCount = errors,
                 limitations = scope.reasonEn,
                 observationsSummary = "BLOCKED by ScopeValidator: ${scope.reasonEn}",
-                elapsedMs = System.currentTimeMillis() - startMs
+                elapsedMs = System.currentTimeMillis() - startMs,
+                executionState = ModuleSupportStatus.FAILED
             )
         }
         val validScope = scope as ScopeValidationResult.Valid
@@ -120,10 +131,11 @@ class SecurityTestingEngine {
 
         // Step 2: Single Safe Non-Destructive HTTP GET (no redirects, no payloads)
         var responseHeaders: okhttp3.Headers? = null
+        var responseBodySnippet = ""
         var statusCode = -1
         var protocol = ""
         val needsHttp = runnableModules.any {
-            it != SecurityModuleCatalog.MOD_TLS
+            it != SecurityModuleCatalog.MOD_TLS && it != SecurityModuleCatalog.MOD_NETWORK_DISCOVERY
         }
         if (needsHttp) {
             delay(rateLimitDelayMs.coerceIn(100L, 5000L))
@@ -138,6 +150,13 @@ class SecurityTestingEngine {
                     statusCode = resp.code
                     protocol = resp.protocol.toString()
                     responseHeaders = resp.headers
+                    if (SecurityModuleCatalog.MOD_ACTIVE_WEB in runnableModules) {
+                        responseBodySnippet = try {
+                            resp.body?.string()?.take(ActiveWebTestingEngine.MAX_BODY_READ_CHARS).orEmpty()
+                        } catch (_: Exception) {
+                            ""
+                        }
+                    }
                     observationsLog.appendLine("HTTP Status: $statusCode ($protocol)")
                     val loc = resp.header("Location")
                     if (loc != null) {
@@ -156,7 +175,7 @@ class SecurityTestingEngine {
 
         // Step 3: Run selected modules
         for (modId in runnableModules) {
-            delay(180L)
+            delay(120L)
             try {
                 when (modId) {
                     SecurityModuleCatalog.MOD_HEADERS -> {
@@ -190,9 +209,57 @@ class SecurityTestingEngine {
                     }
 
                     SecurityModuleCatalog.MOD_TLS -> {
-                        onProgress("TLS / Certificate Handshake", completed, totalChecks - completed, findings.size, errors)
-                        val tlsFindings = inspectTls(target, assessmentId, validScope.host, validScope.port, observationsLog)
-                        findings += tlsFindings
+                        onProgress("TLS / Certificate Handshake", completed, (totalChecks - completed).coerceAtLeast(0), findings.size, errors)
+                        if (validScope.normalizedUrl.startsWith("http://", ignoreCase = true)) {
+                            observationsLog.appendLine("TLS check skipped for loopback HTTP test target.")
+                        } else {
+                            val tlsFindings = inspectTls(target, assessmentId, validScope.host, validScope.port, observationsLog)
+                            findings += tlsFindings
+                        }
+                    }
+
+                    SecurityModuleCatalog.MOD_ACTIVE_WEB -> {
+                        onProgress("Active Web Testing (Non-Destructive)", completed, (totalChecks - completed).coerceAtLeast(0), findings.size, errors)
+                        val activeResult = activeWebEngine.runNonDestructiveActiveChecks(
+                            target = target,
+                            assessmentId = assessmentId,
+                            validatedUrl = validScope.normalizedUrl,
+                            baseStatusCode = statusCode,
+                            baseHeaders = responseHeaders,
+                            baseBodySnippet = responseBodySnippet,
+                            rateLimitDelayMs = rateLimitDelayMs
+                        ) { stage, delta, found ->
+                            completed += delta
+                            onProgress(stage, completed, (totalChecks - completed).coerceAtLeast(0), findings.size + found, errors)
+                        }
+                        findings += activeResult.findings
+                        errors += activeResult.errorCount
+                        activeResult.observations.forEach { observationsLog.appendLine(it) }
+                        limitationsList += activeResult.limitations
+                        continue
+                    }
+
+                    SecurityModuleCatalog.MOD_NETWORK_DISCOVERY -> {
+                        onProgress("Network Service Exposure Check", completed, (totalChecks - completed).coerceAtLeast(0), findings.size, errors)
+                        val firstIp = validScope.resolvedAddresses.firstOrNull()?.hostAddress
+                        if (firstIp != null && ScopeValidator.isRfc1918OrLoopback(validScope.resolvedAddresses.first())) {
+                            val disc = networkDiscoveryEngine.runAuthorizedDiscovery(
+                                scopeInput = firstIp,
+                                portsToCheck = NetworkDiscoveryEngine.ESSENTIAL_PORTS,
+                                assessmentId = assessmentId,
+                                target = target,
+                                timeoutMs = 350,
+                                rateLimitMs = 15L,
+                                maxConcurrency = 4
+                            ) { stage, _, _, _, found ->
+                                onProgress(stage, completed, (totalChecks - completed).coerceAtLeast(0), findings.size + found, errors)
+                            }
+                            findings += disc.findings
+                            errors += disc.errorCount
+                            observationsLog.appendLine(disc.observationsSummary)
+                        } else {
+                            limitationsList.add("Network discovery skipped for public web host '$firstIp'; use the Network Discovery screen for authorized RFC1918/loopback targets.")
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -202,18 +269,24 @@ class SecurityTestingEngine {
                 limitationsList.add("Module $modId error: ${e.message}")
             }
             completed++
-            onProgress("Module $modId completed", completed, totalChecks - completed, findings.size, errors)
+            onProgress("Module $modId completed", completed, (totalChecks - completed).coerceAtLeast(0), findings.size, errors)
         }
 
-        limitationsList.add("Passive defensive checks cannot detect business-logic flaws, authenticated IDOR, or unknown zero-day vulnerabilities.")
+        limitationsList.add("Non-destructive checks cannot detect business-logic flaws, authenticated IDOR without test accounts, or unknown zero-day vulnerabilities.")
+        val finalState = when {
+            findings.isEmpty() && errors >= totalChecks -> ModuleSupportStatus.FAILED
+            errors > 0 -> ModuleSupportStatus.PARTIAL
+            else -> ModuleSupportStatus.COMPLETED
+        }
 
         AssessmentExecutionResult(
             findings = findings,
             completedChecks = completed,
             errorCount = errors,
-            limitations = limitationsList.joinToString("\n• ", prefix = "• "),
+            limitations = limitationsList.distinct().joinToString("\n• ", prefix = "• "),
             observationsSummary = observationsLog.toString(),
-            elapsedMs = System.currentTimeMillis() - startMs
+            elapsedMs = System.currentTimeMillis() - startMs,
+            executionState = finalState
         )
     }
 
@@ -263,7 +336,9 @@ class SecurityTestingEngine {
                 technicalExplanation = desc,
                 potentialImpact = impact,
                 remediationAdvice = remediation,
-                moduleName = "HTTP Security Headers"
+                moduleName = "HTTP Security Headers",
+                vulnerabilityCategory = "Security Headers",
+                detectionMethod = "HTTP Response Header Inspection"
             )
         }
 
@@ -416,7 +491,9 @@ class SecurityTestingEngine {
                     technicalExplanation = "Verify whether this cookie carries session or CSRF tokens; if so, missing flags elevate theft/CSRF risk.",
                     potentialImpact = "Exposure over plaintext HTTP (without Secure), JS access (without HttpOnly), or cross-site requests (without SameSite).",
                     remediationAdvice = "Add '; Secure; HttpOnly; SameSite=Lax' to sensitive session cookies.",
-                    moduleName = "Cookie Security Attributes"
+                    moduleName = "Cookie Security Attributes",
+                    vulnerabilityCategory = "Cookie & Session Security",
+                    detectionMethod = "Set-Cookie Header Inspection"
                 )
             }
         }
@@ -463,7 +540,9 @@ class SecurityTestingEngine {
                 technicalExplanation = "Technology fingerprinting reduces reconnaissance effort when correlating software against advisories.",
                 potentialImpact = "Assists attackers in identifying software versions quickly.",
                 remediationAdvice = "Disable 'server_tokens' (Nginx), set 'ServerTokens Prod' (Apache), or disable 'x-powered-by' in Express/frameworks.",
-                moduleName = "Information Exposure & CORS"
+                moduleName = "Information Exposure & CORS",
+                vulnerabilityCategory = "Information Exposure",
+                detectionMethod = "HTTP Response Banner Inspection"
             )
         }
 
@@ -492,7 +571,9 @@ class SecurityTestingEngine {
                 technicalExplanation = "Overly broad CORS policies expose sensitive API responses to untrusted browser origins.",
                 potentialImpact = "Cross-origin data exposure if browsers or proxies allow credentialed sharing.",
                 remediationAdvice = "Replace wildcard '*' with a strict server-side allowlist of trusted HTTPS origins.",
-                moduleName = "Information Exposure & CORS"
+                moduleName = "Information Exposure & CORS",
+                vulnerabilityCategory = "CORS Misconfiguration",
+                detectionMethod = "HTTP CORS Header Inspection"
             )
         }
         return out
@@ -545,7 +626,9 @@ class SecurityTestingEngine {
                         observedBehavior = "Hostname verification returned false.",
                         potentialImpact = "Clients reject the connection or become exposed to interception if validation is bypassed.",
                         remediationAdvice = "Issue a TLS certificate containing '$host' in its Subject Alternative Name (SAN) extension.",
-                        moduleName = "TLS/SSL Certificate & Protocol"
+                        moduleName = "TLS/SSL Certificate & Protocol",
+                        vulnerabilityCategory = "TLS Configuration",
+                        detectionMethod = "TLS Handshake & Certificate Inspection"
                     )
                 }
 
@@ -571,7 +654,9 @@ class SecurityTestingEngine {
                         observedBehavior = "Days remaining: $daysLeft (expires ${leaf.notAfter}).",
                         potentialImpact = "Expired certificates break HTTPS trust and cause outages.",
                         remediationAdvice = "Renew the certificate and configure automated renewal (e.g., ACME/Let's Encrypt).",
-                        moduleName = "TLS/SSL Certificate & Protocol"
+                        moduleName = "TLS/SSL Certificate & Protocol",
+                        vulnerabilityCategory = "TLS Certificate Lifecycle",
+                        detectionMethod = "TLS Handshake & Certificate Inspection"
                     )
                 }
             }
@@ -597,7 +682,9 @@ class SecurityTestingEngine {
                     observedBehavior = "Negotiated: $proto ($cipher)",
                     potentialImpact = "Legacy TLS versions have known protocol weaknesses.",
                     remediationAdvice = "Disable SSLv3, TLSv1.0, and TLSv1.1; enforce TLSv1.2 and TLSv1.3 with AEAD ciphers.",
-                    moduleName = "TLS/SSL Certificate & Protocol"
+                    moduleName = "TLS/SSL Certificate & Protocol",
+                    vulnerabilityCategory = "TLS Protocol Weakness",
+                    detectionMethod = "TLS Handshake Protocol Check"
                 )
             }
         }

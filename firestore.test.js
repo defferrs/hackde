@@ -207,6 +207,8 @@ test("Assessments, Findings, Remediations, Reports, AI Messages, Audit Logs enfo
       evidenceOrigin: "TECHNICAL_OBSERVATION",
       cweId: "CWE-319",
       owaspRef: "A05:2021 Security Misconfiguration",
+      vulnerabilityCategory: "Security Misconfiguration",
+      detectionMethod: "HTTP Response Header Inspection",
       aiAnalyzed: false,
       createdAt: ts,
       updatedAt: ts,

@@ -77,7 +77,8 @@ fun NewAssessmentScreen(
     onDraftPlanAi: (String, AuthorizedTarget) -> Unit,
     onStartAssessment: (AuthorizedTarget, AssessmentMode, List<String>, String) -> Unit,
     onCancelAssessment: () -> Unit,
-    onOpenFindings: () -> Unit
+    onOpenFindings: () -> Unit,
+    onOpenNetworkDiscovery: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val isId = strings.languageCode == "id"
@@ -179,8 +180,13 @@ fun NewAssessmentScreen(
                         icon = Icons.Rounded.Radar,
                         message = strings.assessNoTargetHint,
                         action = {
-                            Button(onClick = onAddTargetClick) {
-                                Text(strings.targetAddBtn)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onAddTargetClick) {
+                                    Text(strings.targetAddBtn)
+                                }
+                                OutlinedButton(onClick = onOpenNetworkDiscovery) {
+                                    Text(strings.netOpenShortcut)
+                                }
                             }
                         }
                     )
@@ -279,7 +285,11 @@ fun NewAssessmentScreen(
             }
             items(SecurityModuleCatalog.modules, key = { it.id }) { mod ->
                 val checked = mod.id in selectedModules
-                val runnable = mod.status == ModuleSupportStatus.IMPLEMENTED
+                val runnable = mod.status == ModuleSupportStatus.READY
+                val isSourceOnly = mod.id in setOf(
+                    SecurityModuleCatalog.MOD_SOURCE_STATIC,
+                    SecurityModuleCatalog.MOD_DEPENDENCIES
+                )
                 GlassCard(
                     accentBorder = if (checked) ElectricBlue.copy(alpha = 0.45f) else BorderNavy
                 ) {
@@ -289,8 +299,9 @@ fun NewAssessmentScreen(
                     ) {
                         Checkbox(
                             checked = checked,
-                            enabled = mode == AssessmentMode.CUSTOM && mod.status != ModuleSupportStatus.PLANNED_LAB_ONLY &&
-                                mod.id !in setOf(SecurityModuleCatalog.MOD_SOURCE_STATIC, SecurityModuleCatalog.MOD_DEPENDENCIES),
+                            enabled = mode == AssessmentMode.CUSTOM &&
+                                mod.status != ModuleSupportStatus.UNSUPPORTED &&
+                                !isSourceOnly,
                             onCheckedChange = { isChecked ->
                                 if (isChecked && mod.id !in selectedModules) selectedModules.add(mod.id)
                                 else if (!isChecked) selectedModules.remove(mod.id)
@@ -308,9 +319,12 @@ fun NewAssessmentScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 val (lbl, fg, bg) = when (mod.status) {
-                                    ModuleSupportStatus.IMPLEMENTED -> Triple(strings.statusImplemented, VerifiedEmerald, EmeraldContainer)
+                                    ModuleSupportStatus.READY -> Triple(strings.statusReady, VerifiedEmerald, EmeraldContainer)
+                                    ModuleSupportStatus.RUNNING -> Triple(strings.statusRunning, ElectricBlue, BorderNavy)
+                                    ModuleSupportStatus.COMPLETED -> Triple(strings.statusCompleted, VerifiedEmerald, EmeraldContainer)
                                     ModuleSupportStatus.PARTIAL -> Triple(strings.statusPartial, SeverityMedium, SeverityMediumBg)
-                                    ModuleSupportStatus.PLANNED_LAB_ONLY -> Triple(strings.statusLabOnly, VioletGlow, VioletContainer)
+                                    ModuleSupportStatus.FAILED -> Triple(strings.statusFailed, SeverityCritical, SeverityMediumBg)
+                                    ModuleSupportStatus.UNSUPPORTED -> Triple(strings.statusUnsupported, VioletGlow, VioletContainer)
                                 }
                                 StatusPill(lbl, fg, bg)
                             }
@@ -332,7 +346,28 @@ fun NewAssessmentScreen(
                                     color = if (runnable) TextMuted else SeverityMedium
                                 )
                             }
+                            if (mod.id == SecurityModuleCatalog.MOD_NETWORK_DISCOVERY) {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = onOpenNetworkDiscovery,
+                                    modifier = Modifier.testTag("open_network_discovery_shortcut")
+                                ) {
+                                    Text(strings.netOpenShortcut, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
+                    }
+                }
+            }
+
+            // Step 4: Planned Checks Review & Start Button
+            item {
+                val plannedChecks = SecurityModuleCatalog.plannedChecksSummary(selectedModules.toList(), isEnglish = !isId)
+                GlassCard(accentBorder = ElectricBlue.copy(alpha = 0.35f)) {
+                    Text(strings.assessPlannedChecksTitle, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    plannedChecks.forEach { line ->
+                        Text("• $line", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     }
                 }
             }

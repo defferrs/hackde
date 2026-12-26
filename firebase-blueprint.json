@@ -74,6 +74,8 @@
         "potentialImpact": { "type": "string" },
         "remediationAdvice": { "type": "string" },
         "moduleName": { "type": "string" },
+        "vulnerabilityCategory": { "type": "string" },
+        "detectionMethod": { "type": "string" },
         "sourceFilePath": { "type": "string" },
         "sourceLineNumber": { "type": "integer" },
         "aiAnalyzed": { "type": "boolean" },

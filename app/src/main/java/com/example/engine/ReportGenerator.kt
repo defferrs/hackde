@@ -119,6 +119,10 @@ object ReportGenerator {
                         put("cweId", f.cweId)
                         put("owaspRef", f.owaspRef)
                         put("cveRef", f.cveRef)
+                        put("moduleName", f.moduleName)
+                        put("vulnerabilityCategory", f.vulnerabilityCategory)
+                        put("detectionMethod", f.detectionMethod)
+                        put("createdAt", f.createdAt?.toDate()?.toInstant()?.toString() ?: "")
                         put("affectedComponent", f.affectedComponent)
                         put("description", f.description)
                         put("evidenceCollected", f.evidenceCollected)
@@ -168,6 +172,9 @@ object ReportGenerator {
             sb.append("<span class='muted'>Confidence: ${f.confidence}% | Origin: ${escapeHtml(f.evidenceOrigin)}</span></div>")
             sb.append("<h2>${i + 1}. ${escapeHtml(f.title)}</h2>")
             sb.append("<p><strong>Component:</strong> ${escapeHtml(f.affectedComponent)}</p>")
+            if (f.vulnerabilityCategory.isNotBlank() || f.detectionMethod.isNotBlank()) {
+                sb.append("<p class='muted'>Category: ${escapeHtml(f.vulnerabilityCategory)} | Method: ${escapeHtml(f.detectionMethod)}</p>")
+            }
             if (f.cweId.isNotBlank() || f.owaspRef.isNotBlank()) {
                 sb.append("<p class='muted'>References: ${escapeHtml(f.cweId)} ${escapeHtml(f.owaspRef)} ${escapeHtml(f.cveRef)}</p>")
             }
@@ -262,6 +269,9 @@ object ReportGenerator {
             ensureSpace(80f)
             drawWrapped("${idx + 1}. [${f.severity} | ${f.classification} | ${f.confidence}%] ${f.title}", headingPaint, 15f)
             drawWrapped("Component: ${f.affectedComponent} | Origin: ${f.evidenceOrigin}", bodyPaint)
+            if (f.vulnerabilityCategory.isNotBlank() || f.detectionMethod.isNotBlank()) {
+                drawWrapped("Category: ${f.vulnerabilityCategory} | Method: ${f.detectionMethod}", bodyPaint)
+            }
             if (f.cweId.isNotBlank() || f.owaspRef.isNotBlank()) {
                 drawWrapped("Refs: ${f.cweId} ${f.owaspRef} ${f.cveRef}".trim(), bodyPaint)
             }

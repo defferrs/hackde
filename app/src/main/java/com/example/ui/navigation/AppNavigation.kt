@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Radar
@@ -75,6 +76,7 @@ import com.example.ui.components.ScreenHeader
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.EvidencePocScreen
+import com.example.ui.screens.NetworkDiscoveryScreen
 import com.example.ui.screens.NewAssessmentScreen
 import com.example.ui.screens.RemediationScreen
 import com.example.ui.screens.ReportsScreen
@@ -94,6 +96,7 @@ import kotlinx.coroutines.launch
 enum class AppScreenRoute(val icon: ImageVector) {
     DASHBOARD(Icons.Rounded.Dashboard),
     NEW_ASSESSMENT(Icons.Rounded.Radar),
+    NETWORK_DISCOVERY(Icons.Rounded.Lan),
     TARGETS(Icons.Rounded.Language),
     VULNERABILITIES(Icons.Rounded.BugReport),
     EVIDENCE_POC(Icons.Rounded.FactCheck),
@@ -142,6 +145,8 @@ fun MainAppShell(
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
     val diagnostics by vm.aiDiagnostics.collectAsStateWithLifecycle()
     val liveScan by vm.liveScan.collectAsStateWithLifecycle()
+    val networkInterfaces by vm.networkInterfaces.collectAsStateWithLifecycle()
+    val liveDiscovery by vm.liveDiscovery.collectAsStateWithLifecycle()
     val selectedFindingId by vm.selectedFindingId.collectAsStateWithLifecycle()
     val aiStreaming by vm.aiStreamingText.collectAsStateWithLifecycle()
     val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
@@ -177,6 +182,7 @@ fun MainAppShell(
     )
 
     val secondaryRoutes = listOf(
+        Triple(AppScreenRoute.NETWORK_DISCOVERY, strings.navNetworkDiscovery, strings.netSubtitle),
         Triple(AppScreenRoute.TARGETS, strings.navTargets, strings.targetsSubtitle),
         Triple(AppScreenRoute.EVIDENCE_POC, strings.navEvidence, strings.evidenceSelectPrompt),
         Triple(AppScreenRoute.REMEDIATION, strings.navRemediation, strings.remSubtitle),
@@ -219,6 +225,16 @@ fun MainAppShell(
                         vm.startAssessment(target, mode, modules, concern)
                     },
                     onCancelAssessment = { vm.cancelActiveAssessment() },
+                    onOpenFindings = { currentRoute = AppScreenRoute.VULNERABILITIES },
+                    onOpenNetworkDiscovery = { currentRoute = AppScreenRoute.NETWORK_DISCOVERY }
+                )
+
+                AppScreenRoute.NETWORK_DISCOVERY -> NetworkDiscoveryScreen(
+                    interfaces = networkInterfaces,
+                    liveDiscovery = liveDiscovery,
+                    onRefreshInterfaces = { vm.refreshLocalInterfaces() },
+                    onStartDiscovery = { scope, full -> vm.startNetworkDiscovery(scope, full) },
+                    onCancelDiscovery = { vm.cancelNetworkDiscovery() },
                     onOpenFindings = { currentRoute = AppScreenRoute.VULNERABILITIES }
                 )
 

@@ -16,7 +16,7 @@ enum class RemediationMode { AUTO_AI, MANUAL }
 enum class RemediationStatus { PROPOSED, APPROVED, APPLIED, ROLLED_BACK, VERIFIED }
 enum class ReportFormat { PDF, HTML, JSON }
 enum class LogSeverity { INFO, WARNING, ALERT }
-enum class ModuleSupportStatus { IMPLEMENTED, PARTIAL, PLANNED_LAB_ONLY }
+enum class ModuleSupportStatus { READY, PARTIAL, RUNNING, COMPLETED, FAILED, UNSUPPORTED }
 
 @Keep
 @IgnoreExtraProperties
@@ -95,6 +95,8 @@ data class SecurityFinding(
     val potentialImpact: String = "",
     val remediationAdvice: String = "",
     val moduleName: String = "",
+    val vulnerabilityCategory: String = "",
+    val detectionMethod: String = "",
     val sourceFilePath: String = "",
     val sourceLineNumber: Long? = null,
     val aiAnalyzed: Boolean = false,

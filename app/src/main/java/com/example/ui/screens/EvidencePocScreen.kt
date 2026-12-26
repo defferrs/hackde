@@ -214,6 +214,21 @@ fun EvidencePocScreen(
                     Spacer(Modifier.height(10.dp))
                     Text("${strings.secAffected}:", style = MaterialTheme.typography.labelLarge, color = ElectricBlue)
                     Text(active.affectedComponent, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                    if (active.vulnerabilityCategory.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("${strings.findingCategoryLabel}:", style = MaterialTheme.typography.labelLarge, color = ElectricBlue)
+                        Text(active.vulnerabilityCategory, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    if (active.detectionMethod.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("${strings.findingMethodLabel}:", style = MaterialTheme.typography.labelLarge, color = ElectricBlue)
+                        Text(active.detectionMethod, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    active.createdAt?.toDate()?.let { date ->
+                        Spacer(Modifier.height(8.dp))
+                        Text("Timestamp:", style = MaterialTheme.typography.labelLarge, color = ElectricBlue)
+                        Text(date.toString(), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
                 }
             }
 

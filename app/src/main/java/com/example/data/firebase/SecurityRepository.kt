@@ -256,6 +256,8 @@ class SecurityRepository(
                     "potentialImpact" to finding.potentialImpact.take(3000).ifEmpty { null },
                     "remediationAdvice" to finding.remediationAdvice.take(6000).ifEmpty { null },
                     "moduleName" to finding.moduleName.take(120).ifEmpty { null },
+                    "vulnerabilityCategory" to finding.vulnerabilityCategory.take(120).ifEmpty { null },
+                    "detectionMethod" to finding.detectionMethod.take(160).ifEmpty { null },
                     "sourceFilePath" to finding.sourceFilePath.take(500).ifEmpty { null },
                     "sourceLineNumber" to finding.sourceLineNumber?.coerceIn(0L, 1000000L),
                     "aiAnalyzed" to finding.aiAnalyzed,

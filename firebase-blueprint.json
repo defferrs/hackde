@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "Target": {
+      "title": "Authorized Target",
+      "description": "An authorized website, web application, API, source code project, or network configuration approved for assessment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Human-readable target name." },
+        "targetType": { "type": "string", "enum": ["WEBSITE", "WEB_APP", "API", "SOURCE_CODE", "NETWORK_CONFIG"] },
+        "urlOrScope": { "type": "string", "description": "Target HTTPS URL, hostname, or project identifier." },
+        "boundaries": { "type": "string", "description": "Permitted assessment boundaries." },
+        "excludedPaths": { "type": "string", "description": "Excluded paths or systems." },
+        "permittedMethods": { "type": "string", "description": "Array of permitted safe assessment method IDs." },
+        "authorizationConfirmed": { "type": "boolean", "description": "Explicit owner authorization confirmation." },
+        "allowPrivateAddresses": { "type": "boolean", "description": "Whether private/reserved lab addresses are permitted." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "targetType", "urlOrScope", "authorizationConfirmed", "allowPrivateAddresses", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Security Assessment",
+      "description": "An execution record of an autonomous or custom security assessment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetUrl": { "type": "string" },
+        "mode": { "type": "string", "enum": ["AUTONOMOUS", "CUSTOM"] },
+        "status": { "type": "string", "enum": ["RUNNING", "COMPLETED", "CANCELLED", "FAILED"] },
+        "currentStage": { "type": "string" },
+        "selectedModules": { "type": "string", "description": "Array of selected module IDs." },
+        "completedChecks": { "type": "integer" },
+        "pendingChecks": { "type": "integer" },
+        "findingsCount": { "type": "integer" },
+        "errorCount": { "type": "integer" },
+        "elapsedMs": { "type": "integer" },
+        "customConcern": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "limitations": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetId", "targetName", "targetUrl", "mode", "status", "currentStage", "completedChecks", "pendingChecks", "findingsCount", "errorCount", "elapsedMs", "createdAt", "updatedAt"]
+    },
+    "Finding": {
+      "title": "Security Finding",
+      "description": "A technical observation, potential weakness, or verified finding with evidence and safe verification procedure.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "assessmentId": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "affectedComponent": { "type": "string" },
+        "severity": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] },
+        "confidence": { "type": "integer" },
+        "cvssScore": { "type": "number" },
+        "classification": { "type": "string", "enum": ["CONFIRMED", "POTENTIAL", "FALSE_POSITIVE", "NEEDS_REVIEW", "FIXED", "REGRESSION"] },
+        "evidenceOrigin": { "type": "string", "enum": ["TECHNICAL_OBSERVATION", "REPRODUCIBLE_FINDING", "INDEPENDENTLY_VERIFIED", "AI_HYPOTHESIS"] },
+        "cweId": { "type": "string" },
+        "owaspRef": { "type": "string" },
+        "cveRef": { "type": "string" },
+        "evidenceCollected": { "type": "string" },
+        "reproductionPrereqs": { "type": "string" },
+        "safeVerificationSteps": { "type": "string" },
+        "expectedBehavior": { "type": "string" },
+        "observedBehavior": { "type": "string" },
+        "technicalExplanation": { "type": "string" },
+        "potentialImpact": { "type": "string" },
+        "remediationAdvice": { "type": "string" },
+        "moduleName": { "type": "string" },
+        "sourceFilePath": { "type": "string" },
+        "sourceLineNumber": { "type": "integer" },
+        "aiAnalyzed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assessmentId", "targetId", "targetName", "title", "description", "affectedComponent", "severity", "confidence", "classification", "evidenceOrigin", "aiAnalyzed", "createdAt", "updatedAt"]
+    },
+    "Remediation": {
+      "title": "Code Remediation",
+      "description": "Proposed or applied code patch with original backup and verification guidance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "findingId": { "type": "string" },
+        "mode": { "type": "string", "enum": ["AUTO_AI", "MANUAL"] },
+        "language": { "type": "string" },
+        "filePath": { "type": "string" },
+        "title": { "type": "string" },
+        "originalCode": { "type": "string" },
+        "proposedCode": { "type": "string" },
+        "explanation": { "type": "string" },
+        "sideEffects": { "type": "string" },
+        "verificationProcedure": { "type": "string" },
+        "status": { "type": "string", "enum": ["PROPOSED", "APPROVED", "APPLIED", "ROLLED_BACK", "VERIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "language", "filePath", "title", "originalCode", "proposedCode", "explanation", "status", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Security Report",
+      "description": "Generated security assessment report metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "assessmentId": { "type": "string" },
+        "title": { "type": "string" },
+        "format": { "type": "string", "enum": ["PDF", "HTML", "JSON"] },
+        "executiveSummary": { "type": "string" },
+        "confirmedCount": { "type": "integer" },
+        "potentialCount": { "type": "integer" },
+        "criticalCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assessmentId", "title", "format", "executiveSummary", "confirmedCount", "potentialCount", "criticalCount", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AI Assistant Message",
+      "description": "Persistent conversation entry for the coordinated AI Assistant.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "MODEL"] },
+        "agentName": { "type": "string" },
+        "content": { "type": "string" },
+        "contextAssessmentId": { "type": "string" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Activity and scope-enforcement audit log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "detail": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "ALERT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "severity", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/targets/{targetId}": {
+      "schema": { "$ref": "#/entities/Target" },
+      "description": "Authorized targets scoped strictly to the owning user."
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Security assessments scoped strictly to the owning user."
+    },
+    "/users/{userId}/findings/{findingId}": {
+      "schema": { "$ref": "#/entities/Finding" },
+      "description": "Security findings and evidence metadata scoped strictly to the owning user."
+    },
+    "/users/{userId}/remediations/{remediationId}": {
+      "schema": { "$ref": "#/entities/Remediation" },
+      "description": "Code remediation patches and backups scoped strictly to the owning user."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Generated security report records scoped strictly to the owning user."
+    },
+    "/users/{userId}/ai_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "AI Assistant conversation history scoped strictly to the owning user."
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Security activity and scope audit logs scoped strictly to the owning user."
+    }
+  }
+}

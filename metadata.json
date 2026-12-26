@@ -1,0 +1,6 @@
+{
+  "name": "Ethical Security",
+  "description": "AI-powered cybersecurity assessment, evidence verification, vulnerability reporting, and remediation platform for authorized targets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

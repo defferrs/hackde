@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isStringList(data, key, maxSize) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxSize &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidTarget(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.targetType in ['WEBSITE', 'WEB_APP', 'API', 'SOURCE_CODE', 'NETWORK_CONFIG'] &&
+        data.urlOrScope is string && data.urlOrScope.size() >= 1 && data.urlOrScope.size() <= 500 &&
+        data.authorizationConfirmed is bool && data.authorizationConfirmed == true &&
+        data.allowPrivateAddresses is bool &&
+        isOptionalString(data, 'boundaries', 1000) &&
+        isOptionalString(data, 'excludedPaths', 1000) &&
+        isStringList(data, 'permittedMethods', 10) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAssessment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+        data.targetUrl is string && data.targetUrl.size() >= 1 && data.targetUrl.size() <= 500 &&
+        data.mode in ['AUTONOMOUS', 'CUSTOM'] &&
+        data.status in ['RUNNING', 'COMPLETED', 'CANCELLED', 'FAILED'] &&
+        data.currentStage is string && data.currentStage.size() <= 120 &&
+        isStringList(data, 'selectedModules', 20) &&
+        data.completedChecks is int && data.completedChecks >= 0 && data.completedChecks <= 1000 &&
+        data.pendingChecks is int && data.pendingChecks >= 0 && data.pendingChecks <= 1000 &&
+        data.findingsCount is int && data.findingsCount >= 0 && data.findingsCount <= 5000 &&
+        data.errorCount is int && data.errorCount >= 0 && data.errorCount <= 500 &&
+        data.elapsedMs is int && data.elapsedMs >= 0 &&
+        isOptionalString(data, 'customConcern', 2000) &&
+        isOptionalString(data, 'aiSummary', 12000) &&
+        isOptionalString(data, 'limitations', 4000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFinding(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() <= 4000 &&
+        data.affectedComponent is string && data.affectedComponent.size() <= 500 &&
+        data.severity in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'] &&
+        data.confidence is int && data.confidence >= 0 && data.confidence <= 100 &&
+        (!('cvssScore' in data) || (data.cvssScore is number && data.cvssScore >= 0 && data.cvssScore <= 10)) &&
+        data.classification in ['CONFIRMED', 'POTENTIAL', 'FALSE_POSITIVE', 'NEEDS_REVIEW', 'FIXED', 'REGRESSION'] &&
+        data.evidenceOrigin in ['TECHNICAL_OBSERVATION', 'REPRODUCIBLE_FINDING', 'INDEPENDENTLY_VERIFIED', 'AI_HYPOTHESIS'] &&
+        data.aiAnalyzed is bool &&
+        isOptionalString(data, 'cweId', 40) &&
+        isOptionalString(data, 'owaspRef', 120) &&
+        isOptionalString(data, 'cveRef', 120) &&
+        isOptionalString(data, 'evidenceCollected', 8000) &&
+        isOptionalString(data, 'reproductionPrereqs', 2000) &&
+        isOptionalString(data, 'safeVerificationSteps', 4000) &&
+        isOptionalString(data, 'expectedBehavior', 2000) &&
+        isOptionalString(data, 'observedBehavior', 4000) &&
+        isOptionalString(data, 'technicalExplanation', 6000) &&
+        isOptionalString(data, 'potentialImpact', 3000) &&
+        isOptionalString(data, 'remediationAdvice', 6000) &&
+        isOptionalString(data, 'moduleName', 120) &&
+        isOptionalString(data, 'sourceFilePath', 500) &&
+        (!('sourceLineNumber' in data) || (data.sourceLineNumber is int && data.sourceLineNumber >= 0 && data.sourceLineNumber <= 1000000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRemediation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isOptionalString(data, 'findingId', 128) &&
+        data.mode in ['AUTO_AI', 'MANUAL'] &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        data.filePath is string && data.filePath.size() >= 1 && data.filePath.size() <= 500 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.originalCode is string && data.originalCode.size() <= 20000 &&
+        data.proposedCode is string && data.proposedCode.size() <= 20000 &&
+        data.explanation is string && data.explanation.size() <= 6000 &&
+        isOptionalString(data, 'sideEffects', 3000) &&
+        isOptionalString(data, 'verificationProcedure', 3000) &&
+        data.status in ['PROPOSED', 'APPROVED', 'APPLIED', 'ROLLED_BACK', 'VERIFIED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReport(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.format in ['PDF', 'HTML', 'JSON'] &&
+        data.executiveSummary is string && data.executiveSummary.size() <= 10000 &&
+        data.confirmedCount is int && data.confirmedCount >= 0 && data.confirmedCount <= 5000 &&
+        data.potentialCount is int && data.potentialCount >= 0 && data.potentialCount <= 5000 &&
+        data.criticalCount is int && data.criticalCount >= 0 && data.criticalCount <= 5000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.role in ['USER', 'MODEL'] &&
+        isOptionalString(data, 'agentName', 80) &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 15000 &&
+        isOptionalString(data, 'contextAssessmentId', 128) &&
+        isOptionalString(data, 'modelUsed', 80) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        isOptionalString(data, 'target', 500) &&
+        isOptionalString(data, 'detail', 2000) &&
+        data.severity in ['INFO', 'WARNING', 'ALERT'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if false;
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /targets/{targetId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(targetId);
+        allow create: if isOwner(userId) && isValidId(targetId) &&
+          incoming().keys().hasAll(['userId', 'name', 'targetType', 'urlOrScope', 'authorizationConfirmed', 'allowPrivateAddresses', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'targetType', 'urlOrScope', 'boundaries', 'excludedPaths', 'permittedMethods', 'authorizationConfirmed', 'allowPrivateAddresses', 'createdAt', 'updatedAt']) &&
+          isValidTarget(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(targetId) &&
+          isValidTarget(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'targetType', 'urlOrScope', 'boundaries', 'excludedPaths', 'permittedMethods', 'authorizationConfirmed', 'allowPrivateAddresses', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(targetId);
+      }
+
+      match /assessments/{assessmentId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(assessmentId);
+        allow create: if isOwner(userId) && isValidId(assessmentId) &&
+          incoming().keys().hasAll(['userId', 'targetId', 'targetName', 'targetUrl', 'mode', 'status', 'currentStage', 'completedChecks', 'pendingChecks', 'findingsCount', 'errorCount', 'elapsedMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'targetId', 'targetName', 'targetUrl', 'mode', 'status', 'currentStage', 'selectedModules', 'completedChecks', 'pendingChecks', 'findingsCount', 'errorCount', 'elapsedMs', 'customConcern', 'aiSummary', 'limitations', 'createdAt', 'updatedAt']) &&
+          isValidAssessment(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(assessmentId) &&
+          isValidAssessment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentStage', 'completedChecks', 'pendingChecks', 'findingsCount', 'errorCount', 'elapsedMs', 'aiSummary', 'limitations', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(assessmentId);
+      }
+
+      match /findings/{findingId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(findingId);
+        allow create: if isOwner(userId) && isValidId(findingId) &&
+          incoming().keys().hasAll(['userId', 'assessmentId', 'targetId', 'targetName', 'title', 'description', 'affectedComponent', 'severity', 'confidence', 'classification', 'evidenceOrigin', 'aiAnalyzed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'assessmentId', 'targetId', 'targetName', 'title', 'description', 'affectedComponent', 'severity', 'confidence', 'cvssScore', 'classification', 'evidenceOrigin', 'cweId', 'owaspRef', 'cveRef', 'evidenceCollected', 'reproductionPrereqs', 'safeVerificationSteps', 'expectedBehavior', 'observedBehavior', 'technicalExplanation', 'potentialImpact', 'remediationAdvice', 'moduleName', 'sourceFilePath', 'sourceLineNumber', 'aiAnalyzed', 'createdAt', 'updatedAt']) &&
+          isValidFinding(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(findingId) &&
+          isValidFinding(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['severity', 'confidence', 'cvssScore', 'classification', 'evidenceOrigin', 'cweId', 'owaspRef', 'cveRef', 'safeVerificationSteps', 'technicalExplanation', 'potentialImpact', 'remediationAdvice', 'aiAnalyzed', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(findingId);
+      }
+
+      match /remediations/{remediationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(remediationId);
+        allow create: if isOwner(userId) && isValidId(remediationId) &&
+          incoming().keys().hasAll(['userId', 'mode', 'language', 'filePath', 'title', 'originalCode', 'proposedCode', 'explanation', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'findingId', 'mode', 'language', 'filePath', 'title', 'originalCode', 'proposedCode', 'explanation', 'sideEffects', 'verificationProcedure', 'status', 'createdAt', 'updatedAt']) &&
+          isValidRemediation(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(remediationId) &&
+          isValidRemediation(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['proposedCode', 'explanation', 'sideEffects', 'verificationProcedure', 'status', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(remediationId);
+      }
+
+      match /reports/{reportId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(reportId);
+        allow create: if isOwner(userId) && isValidId(reportId) &&
+          incoming().keys().hasAll(['userId', 'assessmentId', 'title', 'format', 'executiveSummary', 'confirmedCount', 'potentialCount', 'criticalCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'assessmentId', 'title', 'format', 'executiveSummary', 'confirmedCount', 'potentialCount', 'criticalCount', 'createdAt', 'updatedAt']) &&
+          isValidReport(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(reportId);
+      }
+
+      match /ai_messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow create: if isOwner(userId) && isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'role', 'content', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'role', 'agentName', 'content', 'contextAssessmentId', 'modelUsed', 'createdAt', 'updatedAt']) &&
+          isValidAiMessage(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /audit_logs/{logId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow create: if isOwner(userId) && isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'action', 'severity', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'action', 'target', 'detail', 'severity', 'createdAt', 'updatedAt']) &&
+          isValidAuditLog(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+  }
+}

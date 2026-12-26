@@ -1,0 +1,307 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.data.model.AuthorizedTarget
+import com.example.data.model.TargetType
+import com.example.engine.SecurityModuleCatalog
+import com.example.localization.LocalAppStrings
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.GlassCard
+import com.example.ui.components.ScreenHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.theme.AbyssNavy
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.EmeraldContainer
+import com.example.ui.theme.SeverityLowBg
+import com.example.ui.theme.SeverityMedium
+import com.example.ui.theme.SeverityMediumBg
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.VerifiedEmerald
+
+@Composable
+fun TargetsScreen(
+    targets: List<AuthorizedTarget>,
+    onSaveTarget: (AuthorizedTarget, () -> Unit) -> Unit,
+    onDeleteTarget: (AuthorizedTarget) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddDialog = true },
+                containerColor = ElectricBlue,
+                contentColor = AbyssNavy,
+                modifier = Modifier.testTag("add_target_fab")
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = strings.targetAddBtn)
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            ScreenHeader(title = strings.targetsTitle, subtitle = strings.targetsSubtitle)
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (targets.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.Language,
+                            message = strings.targetEmpty,
+                            action = {
+                                Button(onClick = { showAddDialog = true }) {
+                                    Text(strings.targetAddBtn)
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    items(targets, key = { it.id }) { target ->
+                        GlassCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(target.name, style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        target.urlOrScope,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ElectricBlue
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteTarget(target) },
+                                    modifier = Modifier.testTag("delete_target_${target.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = strings.targetDelete,
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatusPill(target.targetType, ElectricBlue, SeverityLowBg)
+                                if (target.authorizationConfirmed) {
+                                    StatusPill("AUTHORIZED", VerifiedEmerald, EmeraldContainer)
+                                }
+                                if (target.allowPrivateAddresses) {
+                                    StatusPill("PRIVATE LAB", SeverityMedium, SeverityMediumBg)
+                                }
+                            }
+                            if (target.boundaries.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "${strings.targetBoundaries}: ${target.boundaries}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            }
+                            if (target.excludedPaths.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "${strings.targetExcluded}: ${target.excludedPaths}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        var name by remember { mutableStateOf("") }
+        var urlOrScope by remember { mutableStateOf("https://") }
+        var type by remember { mutableStateOf(TargetType.WEBSITE) }
+        var boundaries by remember { mutableStateOf("") }
+        var excluded by remember { mutableStateOf("") }
+        var authConfirmed by remember { mutableStateOf(false) }
+        var allowPrivate by remember { mutableStateOf(false) }
+        var validationError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text(strings.targetAddBtn) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(strings.targetName) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("target_name_input")
+                    )
+                    Text(strings.targetType, style = MaterialTheme.typography.labelLarge)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(TargetType.entries) { t ->
+                            FilterChip(
+                                selected = type == t,
+                                onClick = { type = t },
+                                label = { Text(t.name) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = urlOrScope,
+                        onValueChange = { urlOrScope = it },
+                        label = { Text(strings.targetUrlOrScope) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("target_url_input")
+                    )
+                    OutlinedTextField(
+                        value = boundaries,
+                        onValueChange = { boundaries = it },
+                        label = { Text(strings.targetBoundaries) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = excluded,
+                        onValueChange = { excluded = it },
+                        label = { Text(strings.targetExcluded) },
+                        placeholder = { Text("/admin, /logout") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(
+                            checked = allowPrivate,
+                            onCheckedChange = { allowPrivate = it }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.targetAllowPrivate, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (allowPrivate) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Rounded.Warning, null, tint = SeverityMedium, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.targetPrivateWarning, style = MaterialTheme.typography.bodySmall, color = SeverityMedium)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Checkbox(
+                            checked = authConfirmed,
+                            onCheckedChange = {
+                                authConfirmed = it
+                                if (it) validationError = null
+                            },
+                            modifier = Modifier.testTag("target_auth_checkbox")
+                        )
+                        Text(
+                            strings.targetAuthCheckbox,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (validationError != null) {
+                        Text(
+                            validationError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            !authConfirmed -> validationError = strings.targetAuthRequiredError
+                            name.isBlank() || urlOrScope.isBlank() -> validationError = "Name and URL/Scope are required."
+                            else -> {
+                                onSaveTarget(
+                                    AuthorizedTarget(
+                                        name = name.trim(),
+                                        targetType = type.name,
+                                        urlOrScope = urlOrScope.trim(),
+                                        boundaries = boundaries.trim(),
+                                        excludedPaths = excluded.trim(),
+                                        permittedMethods = SecurityModuleCatalog.defaultAutonomousModules(),
+                                        authorizationConfirmed = true,
+                                        allowPrivateAddresses = allowPrivate
+                                    )
+                                ) { showAddDialog = false }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("target_save_btn")
+                ) {
+                    Icon(Icons.Rounded.VerifiedUser, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.targetSave)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text(strings.commonCancel)
+                }
+            }
+        )
+    }
+}

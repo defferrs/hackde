@@ -203,6 +203,31 @@ jobs:
             echo "Debug signing certificate SHA-1: $apk_sha1"
             echo "Debug signing certificate SHA-256: $apk_sha256"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 - "$apk_sha1" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          expected_package = "com.aistudio.ethicalsecurity.vqrzmt"
+          normalize = lambda value: value.replace(":", "").upper()
+          apk_sha1 = normalize(sys.argv[1])
+          config = json.loads(pathlib.Path("app/google-services.json").read_text(encoding="utf-8"))
+          matching_clients = [
+              item for item in config["client"]
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == expected_package
+          ]
+          registered_sha1s = {
+              normalize(oauth["certificate_hash"])
+              for client in matching_clients
+              for oauth in client.get("oauth_client", [])
+              if isinstance(oauth, dict)
+              and oauth.get("client_type") == 1
+              and oauth.get("certificate_hash")
+          }
+          if apk_sha1 not in registered_sha1s:
+              sys.exit("::error::APK SHA-1 is not registered in the Firebase Android OAuth client. Add this signing certificate in Firebase Console and refresh GOOGLE_SERVICES_JSON.")
+          PY
 
       - name: Upload debug APK
         if: always()

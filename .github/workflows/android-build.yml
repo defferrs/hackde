@@ -36,16 +36,22 @@ jobs:
       - name: Set up Gradle and cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore Firebase configuration
+      - name: Configure Firebase client
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            chmod 600 app/google-services.json
-          else
-            echo "::warning::GOOGLE_SERVICES_JSON is not configured. The APK can be built, but Firebase-backed runtime features will not have the app's Firebase client configuration."
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON. Add the Android app's google-services.json as a repository Actions secret before building."
+            exit 1
           fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          chmod 600 app/google-services.json
+
+      - name: Create standard debug signing key
+        run: >-
+          keytool -genkeypair -v -keystore debug.keystore -storepass android
+          -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048
+          -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
 
       - name: Run unit tests and assemble debug APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug

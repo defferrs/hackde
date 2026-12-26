@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,7 +82,8 @@ fun RemediationScreen(
     defaultConsent: Boolean,
     onRunLocalStatic: (String, String) -> Unit,
     onGenerateAiRemediation: (String, String, String, RemediationMode, Boolean) -> Unit,
-    onUpdateStatus: (RemediationRecord, RemediationStatus) -> Unit
+    onUpdateStatus: (RemediationRecord, RemediationStatus) -> Unit,
+    onLearnInLab: (cweId: String, category: String, title: String) -> Unit = { _, _, _ -> }
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -270,6 +272,15 @@ fun RemediationScreen(
                         Text(match.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
                         Text(match.remediation, style = MaterialTheme.typography.bodySmall, color = VerifiedEmerald)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onLearnInLab(match.cweId, "SOURCE_CODE_SECURITY", match.title) },
+                            modifier = Modifier.height(48.dp).testTag("rem_learn_in_lab_btn")
+                        ) {
+                            Icon(Icons.Rounded.Science, null, tint = CyberViolet, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.labLearnLink)
+                        }
                     }
                 }
             }

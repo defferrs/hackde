@@ -154,6 +154,72 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "action", "severity", "createdAt", "updatedAt"]
+    },
+    "LabProgress": {
+      "title": "Security Lab Progress",
+      "description": "User-scoped learning progress, streaks, completed lessons/challenges, and category scores.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "currentLevel": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"] },
+        "lessonsStarted": { "type": "string", "description": "Array of lesson IDs started." },
+        "lessonsCompleted": { "type": "string", "description": "Array of lesson IDs completed." },
+        "challengesAttempted": { "type": "string", "description": "Array of challenge IDs attempted." },
+        "challengesCompleted": { "type": "string", "description": "Array of challenge IDs completed." },
+        "correctCount": { "type": "integer" },
+        "partialCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "lastStudyDate": { "type": "string" },
+        "categoryScores": { "type": "object" },
+        "mistakeCategories": { "type": "string", "description": "Array of category keys needing review." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "currentLevel", "correctCount", "partialCount", "incorrectCount", "streakDays", "lastStudyDate", "createdAt", "updatedAt"]
+    },
+    "LabAttempt": {
+      "title": "Security Lab Attempt",
+      "description": "Isolated TRAINING_SIMULATED practice lab or challenge submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "scenarioId": { "type": "string" },
+        "challengeId": { "type": "string" },
+        "mode": { "type": "string", "enum": ["GUIDED", "INDEPENDENT"] },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"] },
+        "environmentTag": { "type": "string", "enum": ["TRAINING_SIMULATED"] },
+        "evaluationStatus": { "type": "string", "enum": ["CORRECT", "PARTIAL", "INCORRECT"] },
+        "score": { "type": "integer" },
+        "hintsUsed": { "type": "integer" },
+        "vulnerabilityExistsAnswer": { "type": "boolean" },
+        "vulnerabilityTypeAnswer": { "type": "string" },
+        "affectedComponentAnswer": { "type": "string" },
+        "whyInsecureAnswer": { "type": "string" },
+        "evidenceAnswer": { "type": "string" },
+        "remediationAnswer": { "type": "string" },
+        "aiFeedback": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "scenarioId", "mode", "category", "difficulty", "environmentTag", "evaluationStatus", "score", "hintsUsed", "vulnerabilityExistsAnswer", "vulnerabilityTypeAnswer", "affectedComponentAnswer", "whyInsecureAnswer", "evidenceAnswer", "remediationAnswer", "createdAt", "updatedAt"]
+    },
+    "LabAchievement": {
+      "title": "Security Lab Achievement",
+      "description": "Calm learning milestone badge earned inside Security Lab.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "badgeKey": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "unlockedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "badgeKey", "title", "description", "category", "unlockedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -184,6 +250,18 @@
     "/users/{userId}/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Security activity and scope audit logs scoped strictly to the owning user."
+    },
+    "/users/{userId}/lab_progress/{docId}": {
+      "schema": { "$ref": "#/entities/LabProgress" },
+      "description": "Isolated Security Lab learning progress summary scoped to the owning user."
+    },
+    "/users/{userId}/lab_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/LabAttempt" },
+      "description": "Isolated TRAINING_SIMULATED practice attempts scoped to the owning user."
+    },
+    "/users/{userId}/lab_achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/LabAchievement" },
+      "description": "Security Lab milestone badges scoped to the owning user."
     }
   }
 }

@@ -67,7 +67,8 @@ fun EvidencePocScreen(
     onSelectFinding: (String) -> Unit,
     onUpdateClassification: (SecurityFinding, FindingClassification) -> Unit,
     onAnalyzeWithAi: (SecurityFinding, Boolean) -> Unit,
-    onOpenRemediation: () -> Unit
+    onOpenRemediation: () -> Unit,
+    onLearnInLab: (cweId: String, category: String, title: String) -> Unit = { _, _, _ -> }
 ) {
     val strings = LocalAppStrings.current
     val active = finding ?: allFindings.firstOrNull()
@@ -307,6 +308,18 @@ fun EvidencePocScreen(
                         Icon(Icons.Rounded.Build, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(strings.createRemediation)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { onLearnInLab(active.cweId, active.vulnerabilityCategory, active.title) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("poc_learn_in_lab_btn")
+                    ) {
+                        Icon(Icons.Rounded.Science, null, tint = CyberViolet, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.labLearnLink)
                     }
                 }
             }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,9 @@ import com.example.ai.GeminiAiEngine
 import com.example.data.firebase.SecurityRepository
 import com.example.data.model.AppPreferences
 import com.example.engine.SecurityTestingEngine
+import com.example.lab.data.LabRepository
+import com.example.lab.ui.SecurityLabScreen
+import com.example.lab.viewmodel.SecurityLabViewModel
 import com.example.localization.LocalAppStrings
 import com.example.ui.auth.performSignOut
 import com.example.ui.components.GlassCard
@@ -105,6 +109,7 @@ enum class AppScreenRoute(val icon: ImageVector) {
     REPORTS(Icons.Rounded.Description),
     HISTORY(Icons.Rounded.History),
     SETTINGS(Icons.Rounded.Settings),
+    SECURITY_LAB(Icons.Rounded.Science),
     MORE_HUB(Icons.Rounded.Menu)
 }
 
@@ -118,6 +123,8 @@ fun MainAppShell(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val strings = LocalAppStrings.current
 
+    val sharedAiEngine = remember { GeminiAiEngine() }
+
     val vm: EthicalSecurityViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -128,7 +135,7 @@ fun MainAppShell(
                     repository = SecurityRepository(app),
                     preferences = preferences,
                     testingEngine = SecurityTestingEngine(),
-                    aiEngine = GeminiAiEngine(),
+                    aiEngine = sharedAiEngine,
                     currentUserId = currentUserId
                 )
             }
@@ -136,6 +143,22 @@ fun MainAppShell(
     )
 
     val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val labVm: SecurityLabViewModel = viewModel(
+        key = "lab_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                SecurityLabViewModel(
+                    repository = LabRepository(app),
+                    aiEngine = sharedAiEngine,
+                    currentUserId = currentUserId,
+                    selectedModelProvider = { vm.settings.value.selectedModel },
+                    languageCodeProvider = { vm.settings.value.language.code }
+                )
+            }
+        }
+    )
     val targets by vm.targets.collectAsStateWithLifecycle()
     val assessments by vm.assessments.collectAsStateWithLifecycle()
     val findings by vm.findings.collectAsStateWithLifecycle()
@@ -182,6 +205,7 @@ fun MainAppShell(
     )
 
     val secondaryRoutes = listOf(
+        Triple(AppScreenRoute.SECURITY_LAB, strings.navSecurityLab, strings.labSubtitle),
         Triple(AppScreenRoute.NETWORK_DISCOVERY, strings.navNetworkDiscovery, strings.netSubtitle),
         Triple(AppScreenRoute.TARGETS, strings.navTargets, strings.targetsSubtitle),
         Triple(AppScreenRoute.EVIDENCE_POC, strings.navEvidence, strings.evidenceSelectPrompt),
@@ -211,7 +235,8 @@ fun MainAppShell(
                     onStartAssessment = { currentRoute = AppScreenRoute.NEW_ASSESSMENT },
                     onAddTarget = { currentRoute = AppScreenRoute.TARGETS },
                     onOpenFindings = { currentRoute = AppScreenRoute.VULNERABILITIES },
-                    onOpenHistory = { currentRoute = AppScreenRoute.HISTORY }
+                    onOpenHistory = { currentRoute = AppScreenRoute.HISTORY },
+                    onOpenSecurityLab = { currentRoute = AppScreenRoute.SECURITY_LAB }
                 )
 
                 AppScreenRoute.NEW_ASSESSMENT -> NewAssessmentScreen(
@@ -259,7 +284,11 @@ fun MainAppShell(
                     onSelectFinding = { vm.selectFinding(it) },
                     onUpdateClassification = { f, cls -> vm.updateFindingClassification(f, cls) },
                     onAnalyzeWithAi = { f, verify -> vm.analyzeFindingWithAi(f, verify) },
-                    onOpenRemediation = { currentRoute = AppScreenRoute.REMEDIATION }
+                    onOpenRemediation = { currentRoute = AppScreenRoute.REMEDIATION },
+                    onLearnInLab = { cwe, cat, title ->
+                        labVm.openLessonForFinding(cwe, cat, title)
+                        currentRoute = AppScreenRoute.SECURITY_LAB
+                    }
                 )
 
                 AppScreenRoute.AI_ASSISTANT -> AiAssistantScreen(
@@ -281,7 +310,11 @@ fun MainAppShell(
                     onGenerateAiRemediation = { code, path, lang, mode, consent ->
                         vm.generateAiRemediation(code, path, lang, mode, consentGiven = consent)
                     },
-                    onUpdateStatus = { rec, st -> vm.updateRemediationStatus(rec, st) }
+                    onUpdateStatus = { rec, st -> vm.updateRemediationStatus(rec, st) },
+                    onLearnInLab = { cwe, cat, title ->
+                        labVm.openLessonForFinding(cwe, cat, title)
+                        currentRoute = AppScreenRoute.SECURITY_LAB
+                    }
                 )
 
                 AppScreenRoute.REPORTS -> ReportsScreen(
@@ -309,6 +342,13 @@ fun MainAppShell(
                         performSignOut(credentialManager, scope)
                     },
                     onDeleteAllData = { vm.deleteAllData() }
+                )
+
+                AppScreenRoute.SECURITY_LAB -> SecurityLabScreen(
+                    vm = labVm,
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
                 )
 
                 AppScreenRoute.MORE_HUB -> MoreMenuScreen(

@@ -451,7 +451,8 @@ class SecurityRepository(
     suspend fun deleteAllUserData(): Result<Unit> {
         val collections = listOf(
             "targets", "assessments", "findings",
-            "remediations", "reports", "ai_messages", "audit_logs"
+            "remediations", "reports", "ai_messages", "audit_logs",
+            "lab_progress", "lab_attempts", "lab_achievements"
         )
         return try {
             val uid = requireUserId()

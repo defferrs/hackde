@@ -166,6 +166,57 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidLabProgress(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.currentLevel in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+        isStringList(data, 'lessonsStarted', 100) &&
+        isStringList(data, 'lessonsCompleted', 100) &&
+        isStringList(data, 'challengesAttempted', 100) &&
+        isStringList(data, 'challengesCompleted', 100) &&
+        data.correctCount is int && data.correctCount >= 0 &&
+        data.partialCount is int && data.partialCount >= 0 &&
+        data.incorrectCount is int && data.incorrectCount >= 0 &&
+        data.streakDays is int && data.streakDays >= 0 &&
+        data.lastStudyDate is string && data.lastStudyDate.size() <= 16 &&
+        (!('categoryScores' in data) || (data.categoryScores is map && data.categoryScores.size() <= 12)) &&
+        isStringList(data, 'mistakeCategories', 30) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLabAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.scenarioId is string && data.scenarioId.size() >= 1 && data.scenarioId.size() <= 80 &&
+        isOptionalString(data, 'challengeId', 80) &&
+        data.mode in ['GUIDED', 'INDEPENDENT'] &&
+        data.category in ['WEB_SECURITY', 'API_SECURITY', 'AUTHENTICATION', 'ACCESS_CONTROL', 'SOURCE_CODE_SECURITY', 'NETWORK_SECURITY', 'SECURITY_CONFIGURATION'] &&
+        data.difficulty in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+        data.environmentTag == 'TRAINING_SIMULATED' &&
+        data.evaluationStatus in ['CORRECT', 'PARTIAL', 'INCORRECT'] &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.hintsUsed is int && data.hintsUsed >= 0 && data.hintsUsed <= 4 &&
+        data.vulnerabilityExistsAnswer is bool &&
+        data.vulnerabilityTypeAnswer is string && data.vulnerabilityTypeAnswer.size() <= 200 &&
+        data.affectedComponentAnswer is string && data.affectedComponentAnswer.size() <= 300 &&
+        data.whyInsecureAnswer is string && data.whyInsecureAnswer.size() <= 1500 &&
+        data.evidenceAnswer is string && data.evidenceAnswer.size() <= 1500 &&
+        data.remediationAnswer is string && data.remediationAnswer.size() <= 1500 &&
+        isOptionalString(data, 'aiFeedback', 4000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLabAchievement(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.badgeKey is string && data.badgeKey.size() >= 1 && data.badgeKey.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        isValidTimestamp(data.unlockedAt) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- USER-SCOPED SUBCOLLECTIONS ---
     match /users/{userId} {
       allow get: if false;
@@ -263,6 +314,44 @@ service cloud.firestore {
           isValidAuditLog(incoming(), userId);
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // Isolated Security Lab subcollections (NEVER mixed with production findings)
+      match /lab_progress/{docId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow create: if isOwner(userId) && docId == 'summary' &&
+          incoming().keys().hasAll(['userId', 'currentLevel', 'correctCount', 'partialCount', 'incorrectCount', 'streakDays', 'lastStudyDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'currentLevel', 'lessonsStarted', 'lessonsCompleted', 'challengesAttempted', 'challengesCompleted', 'correctCount', 'partialCount', 'incorrectCount', 'streakDays', 'lastStudyDate', 'categoryScores', 'mistakeCategories', 'createdAt', 'updatedAt']) &&
+          isValidLabProgress(incoming(), userId);
+        allow update: if isOwner(userId) && docId == 'summary' &&
+          incoming().keys().hasOnly(['userId', 'currentLevel', 'lessonsStarted', 'lessonsCompleted', 'challengesAttempted', 'challengesCompleted', 'correctCount', 'partialCount', 'incorrectCount', 'streakDays', 'lastStudyDate', 'categoryScores', 'mistakeCategories', 'createdAt', 'updatedAt']) &&
+          isValidLabProgress(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /lab_attempts/{attemptId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow create: if isOwner(userId) && isValidId(attemptId) &&
+          incoming().keys().hasAll(['userId', 'scenarioId', 'mode', 'category', 'difficulty', 'environmentTag', 'evaluationStatus', 'score', 'hintsUsed', 'vulnerabilityExistsAnswer', 'vulnerabilityTypeAnswer', 'affectedComponentAnswer', 'whyInsecureAnswer', 'evidenceAnswer', 'remediationAnswer', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'scenarioId', 'challengeId', 'mode', 'category', 'difficulty', 'environmentTag', 'evaluationStatus', 'score', 'hintsUsed', 'vulnerabilityExistsAnswer', 'vulnerabilityTypeAnswer', 'affectedComponentAnswer', 'whyInsecureAnswer', 'evidenceAnswer', 'remediationAnswer', 'aiFeedback', 'createdAt', 'updatedAt']) &&
+          isValidLabAttempt(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      match /lab_achievements/{achievementId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(achievementId);
+        allow create: if isOwner(userId) && isValidId(achievementId) &&
+          incoming().keys().hasAll(['userId', 'badgeKey', 'title', 'description', 'category', 'unlockedAt', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'badgeKey', 'title', 'description', 'category', 'unlockedAt', 'createdAt', 'updatedAt']) &&
+          isValidLabAchievement(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(achievementId);
       }
     }
   }

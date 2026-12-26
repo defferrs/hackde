@@ -285,3 +285,130 @@ test("Assessments, Findings, Remediations, Reports, AI Messages, Audit Logs enfo
     })
   );
 });
+
+test("Security Lab subcollections enforce ownership, schema, and TRAINING_SIMULATED isolation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = nowPast();
+
+  // Unauthenticated access denied
+  await assertFails(unauthDb.collection(`users/${ALICE_UID}/lab_attempts`).get());
+  await assertFails(unauthDb.collection(`users/${ALICE_UID}/lab_progress`).doc("summary").get());
+
+  // Valid lab_progress create + update on 'summary'
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/lab_progress`).doc("summary").set({
+      userId: ALICE_UID,
+      currentLevel: "BEGINNER",
+      lessonsStarted: ["les_beg_intro"],
+      lessonsCompleted: ["les_beg_intro"],
+      challengesAttempted: [],
+      challengesCompleted: [],
+      correctCount: 1,
+      partialCount: 0,
+      incorrectCount: 0,
+      streakDays: 1,
+      lastStudyDate: "2026-12-25",
+      categoryScores: { WEB_SECURITY: 85 },
+      mistakeCategories: [],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/lab_progress`).doc("summary").update({
+      correctCount: 2,
+      updatedAt: nowPast(),
+    })
+  );
+
+  // Reject wrong docId for lab_progress
+  await assertFails(
+    aliceDb.collection(`users/${ALICE_UID}/lab_progress`).doc("other").set({
+      userId: ALICE_UID,
+      currentLevel: "BEGINNER",
+      correctCount: 0,
+      partialCount: 0,
+      incorrectCount: 0,
+      streakDays: 0,
+      lastStudyDate: "2026-12-25",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid lab_attempts create
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/lab_attempts`).doc("att_1").set({
+      userId: ALICE_UID,
+      scenarioId: "scn_sqli",
+      mode: "INDEPENDENT",
+      category: "WEB_SECURITY",
+      difficulty: "INTERMEDIATE",
+      environmentTag: "TRAINING_SIMULATED",
+      evaluationStatus: "CORRECT",
+      score: 90,
+      hintsUsed: 1,
+      vulnerabilityExistsAnswer: true,
+      vulnerabilityTypeAnswer: "SQL Injection",
+      affectedComponentAnswer: "/api/v1/login",
+      whyInsecureAnswer: "Direct string concatenation into SQL",
+      evidenceAnswer: "SELECT ... + email",
+      remediationAnswer: "Use prepared statements",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject non-simulated environmentTag (prevent lab attempts masquerading as real findings)
+  await assertFails(
+    aliceDb.collection(`users/${ALICE_UID}/lab_attempts`).doc("att_bad_env").set({
+      userId: ALICE_UID,
+      scenarioId: "scn_sqli",
+      mode: "INDEPENDENT",
+      category: "WEB_SECURITY",
+      difficulty: "INTERMEDIATE",
+      environmentTag: "PRODUCTION",
+      evaluationStatus: "CORRECT",
+      score: 90,
+      hintsUsed: 0,
+      vulnerabilityExistsAnswer: true,
+      vulnerabilityTypeAnswer: "SQLi",
+      affectedComponentAnswer: "/login",
+      whyInsecureAnswer: "Concat",
+      evidenceAnswer: "SELECT",
+      remediationAnswer: "Prepared",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Attempts are immutable after creation
+  await assertFails(
+    aliceDb.collection(`users/${ALICE_UID}/lab_attempts`).doc("att_1").update({
+      score: 100,
+      updatedAt: nowPast(),
+    })
+  );
+
+  // Valid lab_achievement create
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/lab_achievements`).doc("first_lesson").set({
+      userId: ALICE_UID,
+      badgeKey: "first_lesson",
+      title: "Langkah Pertama",
+      description: "Menyelesaikan pelajaran pertama.",
+      category: "LEARNING",
+      unlockedAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cross-user isolation blocks Bob
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/lab_progress`).doc("summary").get());
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/lab_attempts`).get());
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/lab_achievements`).get());
+});
+

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dangerous
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
@@ -81,7 +82,8 @@ fun DashboardScreen(
     onStartAssessment: () -> Unit,
     onAddTarget: () -> Unit,
     onOpenFindings: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenSecurityLab: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val confirmedCount = findings.count { it.classification == FindingClassification.CONFIRMED.name }
@@ -280,6 +282,28 @@ fun DashboardScreen(
                     icon = Icons.Rounded.CheckCircle,
                     accent = VerifiedEmerald
                 )
+            }
+        }
+
+        // Security Lab isolated shortcut
+        item {
+            GlassCard(
+                accentBorder = CyberViolet.copy(alpha = 0.45f),
+                onClick = onOpenSecurityLab,
+                modifier = Modifier.testTag("dashboard_security_lab_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Science, contentDescription = strings.navSecurityLab, tint = CyberViolet, modifier = Modifier.size(26.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.navSecurityLab, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(strings.labSubtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    StatusPill(strings.labSimulatedBadge, CyberViolet, CyberViolet.copy(alpha = 0.14f))
+                }
             }
         }
 

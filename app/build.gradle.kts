@@ -36,9 +36,9 @@ android {
       val keystorePath = System.getenv("DEBUG_KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
       storeFile = file(keystorePath)
       storeType = "PKCS12"
-      storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD").orEmpty()
-      keyAlias = System.getenv("DEBUG_KEY_ALIAS").orEmpty()
-      keyPassword = System.getenv("DEBUG_KEY_PASSWORD").orEmpty()
+      storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
+      keyAlias = System.getenv("DEBUG_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "androiddebugkey"
+      keyPassword = System.getenv("DEBUG_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
     }
   }
 

@@ -33,10 +33,11 @@ android {
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      val keystorePath = System.getenv("DEBUG_KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
+      storeFile = file(keystorePath)
+      storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "android"
+      keyAlias = System.getenv("DEBUG_KEY_ALIAS")?.takeIf { it.isNotEmpty() } ?: "androiddebugkey"
+      keyPassword = System.getenv("DEBUG_KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "android"
     }
   }
 
@@ -78,7 +79,7 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,7 +73,6 @@ import com.example.lab.data.LabRepository
 import com.example.lab.ui.SecurityLabScreen
 import com.example.lab.viewmodel.SecurityLabViewModel
 import com.example.localization.LocalAppStrings
-import com.example.ui.auth.performSignOut
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ScreenHeader
 import com.example.ui.screens.AiAssistantScreen
@@ -116,11 +114,11 @@ enum class AppScreenRoute(val icon: ImageVector) {
 @Composable
 fun MainAppShell(
     currentUserId: String,
-    preferences: AppPreferences
+    preferences: AppPreferences,
+    onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val strings = LocalAppStrings.current
 
     val sharedAiEngine = remember { GeminiAiEngine() }
@@ -338,9 +336,7 @@ fun MainAppShell(
                     onNotificationsChange = { vm.setNotificationsEnabled(it) },
                     onRateLimitChange = { vm.setRateLimitDelay(it) },
                     onTestAiConnection = { vm.testAiConnection() },
-                    onSignOut = {
-                        performSignOut(credentialManager, scope)
-                    },
+                    onSignOut = onSignOut,
                     onDeleteAllData = { vm.deleteAllData() }
                 )
 

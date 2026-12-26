@@ -118,6 +118,7 @@ jobs:
 
       - name: Build debug APK
         if: always() && !cancelled()
+        id: assemble_debug_apk
         env:
           DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
@@ -126,7 +127,7 @@ jobs:
         run: ./gradlew --no-daemon :app:processDebugGoogleServices :app:assembleDebug
 
       - name: Verify Firebase resources and debug APK
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         env:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}

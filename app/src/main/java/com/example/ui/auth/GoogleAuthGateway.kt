@@ -5,8 +5,8 @@ import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.CredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -101,7 +101,7 @@ class FirebaseGoogleAuthGateway(
         } catch (_: GetCredentialCancellationException) {
             Log.i(AUTH_TAG, "Google account selection was cancelled")
             return GoogleAuthResult.Cancelled
-        } catch (e: CredentialException) {
+        } catch (e: GetCredentialException) {
             Log.e(AUTH_TAG, "Google credential retrieval failed; type=${e.javaClass.simpleName}")
             val issue = when {
                 e.javaClass.simpleName.contains("network", ignoreCase = true) -> AuthIssue.NETWORK

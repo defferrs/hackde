@@ -134,6 +134,7 @@ jobs:
 
       - name: Configure debug signing identity
         if: always() && !cancelled()
+        id: configure_debug_signing
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
@@ -147,18 +148,24 @@ jobs:
             exit 1
           fi
           if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore; then
+            rm -f debug.keystore
             echo "::error::DEBUG_KEYSTORE_BASE64 is not valid base64."
             exit 1
           fi
           chmod 600 debug.keystore
-          if ! keytool -list -keystore debug.keystore -storepass "$DEBUG_KEYSTORE_PASSWORD" \
+          if [ ! -s debug.keystore ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 decoded to an empty keystore."
+            exit 1
+          fi
+          if ! keytool -list -storetype PKCS12 -keystore debug.keystore \
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" \
             -alias "$DEBUG_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Debug keystore, password, or alias is invalid."
+            echo "::error::Invalid PKCS12 debug keystore, store password, or configured alias."
             exit 1
           fi
 
       - name: Build debug APK
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.configure_debug_signing.outcome == 'success'
         id: assemble_debug_apk
         env:
           DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
@@ -183,7 +190,7 @@ jobs:
           PY
           apk="app/build/outputs/apk/debug/app-debug.apk"
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          key_info="$(keytool -list -v -keystore debug.keystore \
+          key_info="$(keytool -list -v -storetype PKCS12 -keystore debug.keystore \
             -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS")"
           expected_sha1="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA1:/{print $2; exit}')"
           expected_sha256="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA256:/{print $2; exit}')"
@@ -233,7 +240,7 @@ jobs:
           PY
 
       - name: Upload debug APK
-        if: always()
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: hackde-debug-apk

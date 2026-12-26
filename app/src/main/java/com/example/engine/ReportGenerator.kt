@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class ExportedReportFile(
     val file: File,
@@ -37,6 +38,11 @@ object ReportGenerator {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+
+    private fun formatIsoUtc(date: Date): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(date)
 
     fun exportReport(
         context: Context,
@@ -85,7 +91,7 @@ object ReportGenerator {
     private fun buildJson(assessment: Assessment, findings: List<SecurityFinding>): String {
         val root = JSONObject().apply {
             put("platform", "Hackde")
-            put("generatedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
+            put("generatedAt", formatIsoUtc(Date()))
             put("assessment", JSONObject().apply {
                 put("id", assessment.id)
                 put("targetName", assessment.targetName)
@@ -122,7 +128,7 @@ object ReportGenerator {
                         put("moduleName", f.moduleName)
                         put("vulnerabilityCategory", f.vulnerabilityCategory)
                         put("detectionMethod", f.detectionMethod)
-                        put("createdAt", f.createdAt?.toDate()?.toInstant()?.toString() ?: "")
+                        put("createdAt", f.createdAt?.toDate()?.let(::formatIsoUtc) ?: "")
                         put("affectedComponent", f.affectedComponent)
                         put("description", f.description)
                         put("evidenceCollected", f.evidenceCollected)

@@ -198,8 +198,8 @@ jobs:
           expected_sha1="$(openssl x509 -inform DER -in "$certificate_file" -noout -fingerprint -sha1 | cut -d= -f2)"
           expected_sha256="$(openssl x509 -inform DER -in "$certificate_file" -noout -fingerprint -sha256 | cut -d= -f2)"
           signer_info="$("$build_tools/apksigner" verify --print-certs "$apk")"
-          apk_sha1="$(printf '%s\n' "$signer_info" | sed -nE 's/^Signer #[0-9]+ certificate SHA-1 digest:[[:space:]]*//p' | head -n 1)"
-          apk_sha256="$(printf '%s\n' "$signer_info" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*//p' | head -n 1)"
+          apk_sha1="$(printf '%s\n' "$signer_info" | awk '/SHA-1 digest/{print $NF; exit}')"
+          apk_sha256="$(printf '%s\n' "$signer_info" | awk '/SHA-256 digest/{print $NF; exit}')"
           normalize_fingerprint() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
           echo "Configured keystore SHA-1: $expected_sha1"
           echo "APK signer SHA-1: $apk_sha1"

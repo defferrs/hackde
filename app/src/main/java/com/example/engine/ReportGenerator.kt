@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class ExportedReportFile(
     val file: File,
@@ -122,7 +123,14 @@ object ReportGenerator {
                         put("moduleName", f.moduleName)
                         put("vulnerabilityCategory", f.vulnerabilityCategory)
                         put("detectionMethod", f.detectionMethod)
-                        put("createdAt", f.createdAt?.toDate()?.toInstant()?.toString() ?: "")
+                        put(
+                            "createdAt",
+                            f.createdAt?.toDate()?.let { date ->
+                                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                                    timeZone = TimeZone.getTimeZone("UTC")
+                                }.format(date)
+                            } ?: ""
+                        )
                         put("affectedComponent", f.affectedComponent)
                         put("description", f.description)
                         put("evidenceCollected", f.evidenceCollected)

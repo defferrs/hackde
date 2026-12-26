@@ -190,14 +190,21 @@ jobs:
           PY
           apk="app/build/outputs/apk/debug/app-debug.apk"
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          key_info="$(keytool -list -v -storetype PKCS12 -keystore debug.keystore \
-            -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS")"
-          expected_sha1="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA1:/{print $2; exit}')"
-          expected_sha256="$(printf '%s\n' "$key_info" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          certificate_file="$(mktemp)"
+          trap 'rm -f "$certificate_file"' EXIT
+          keytool -exportcert -storetype PKCS12 -keystore debug.keystore \
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS" \
+            -file "$certificate_file"
+          expected_sha1="$(openssl x509 -inform DER -in "$certificate_file" -noout -fingerprint -sha1 | cut -d= -f2)"
+          expected_sha256="$(openssl x509 -inform DER -in "$certificate_file" -noout -fingerprint -sha256 | cut -d= -f2)"
           signer_info="$("$build_tools/apksigner" verify --print-certs "$apk")"
           apk_sha1="$(printf '%s\n' "$signer_info" | awk -F': ' '/certificate SHA-1 digest:/{print $2; exit}')"
           apk_sha256="$(printf '%s\n' "$signer_info" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}')"
           normalize_fingerprint() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
+          echo "Configured keystore SHA-1: $expected_sha1"
+          echo "APK signer SHA-1: $apk_sha1"
+          echo "Configured keystore SHA-256: $expected_sha256"
+          echo "APK signer SHA-256: $apk_sha256"
           if [ -z "$expected_sha1" ] || [ -z "$expected_sha256" ] \
             || [ "$(normalize_fingerprint "$expected_sha1")" != "$(normalize_fingerprint "$apk_sha1")" ] \
             || [ "$(normalize_fingerprint "$expected_sha256")" != "$(normalize_fingerprint "$apk_sha256")" ]; then

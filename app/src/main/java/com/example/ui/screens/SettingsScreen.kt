@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -39,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +57,10 @@ import com.example.ai.GeminiAiEngine
 import com.example.data.firebase.probeAppCheckToken
 import com.example.data.firebase.readAppCheckDiagnostics
 import com.example.data.model.UserSettings
+import com.example.engine.CveFeedConfig
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
+import com.example.ui.components.CveFeedSettingsCard
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ScreenHeader
 import com.example.ui.components.StatusPill
@@ -77,6 +81,10 @@ import com.example.ui.theme.VerifiedEmerald
 fun SettingsScreen(
     settings: UserSettings,
     diagnostics: AiDiagnosticsSnapshot,
+    cveFeedConfig: CveFeedConfig = CveFeedConfig(),
+    cveTestBusy: Boolean = false,
+    scrollToCveSection: Boolean = false,
+    onConsumeScrollToCve: () -> Unit = {},
     userEmail: String,
     onLanguageChange: (AppLanguage) -> Unit,
     onModelChange: (String) -> Unit,
@@ -84,6 +92,8 @@ fun SettingsScreen(
     onNotificationsChange: (Boolean) -> Unit,
     onRateLimitChange: (Long) -> Unit,
     onTestAiConnection: () -> Unit,
+    onSaveAndTestCveFeed: (Boolean, Boolean, String) -> Unit = { _, _, _ -> },
+    onClearNvdApiKey: () -> Unit = {},
     onSignOut: () -> Unit,
     onDeleteAllData: () -> Unit,
     onShowMessage: (String) -> Unit = {}
@@ -94,11 +104,20 @@ fun SettingsScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var appCheckDiag by remember { mutableStateOf(readAppCheckDiagnostics(context)) }
     var probingAppCheck by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToCveSection) {
+        if (scrollToCveSection) {
+            listState.animateScrollToItem(4)
+            onConsumeScrollToCve()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(title = strings.setTitle, subtitle = userEmail.ifBlank { "Google Account" })
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -316,6 +335,19 @@ fun SettingsScreen(
                         Text(if (isId) "Uji Token App Check" else "Probe App Check Token")
                     }
                 }
+            }
+
+            // Manual Live CVE Feed Configuration & Tutorial (Local-only storage)
+            item {
+                CveFeedSettingsCard(
+                    config = cveFeedConfig,
+                    testing = cveTestBusy,
+                    isId = isId,
+                    expandTutorialInitially = scrollToCveSection || !cveFeedConfig.isConnected,
+                    onSaveAndTest = onSaveAndTestCveFeed,
+                    onClearApiKey = onClearNvdApiKey,
+                    onShowMessage = onShowMessage
+                )
             }
 
             // Security & Privacy Controls

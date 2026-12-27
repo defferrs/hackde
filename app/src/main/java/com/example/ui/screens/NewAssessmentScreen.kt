@@ -66,6 +66,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VioletContainer
 import com.example.ui.theme.VioletGlow
+import com.example.engine.CveFeedConfig
 import com.example.ui.viewmodel.LiveScanState
 
 @Composable
@@ -74,13 +75,15 @@ fun NewAssessmentScreen(
     liveScan: LiveScanState,
     plannedDraft: String?,
     aiBusy: Boolean,
+    cveFeedConfig: CveFeedConfig = CveFeedConfig(),
     onAddTargetClick: () -> Unit,
     onDraftPlanAi: (String, AuthorizedTarget) -> Unit,
     onStartAssessment: (AuthorizedTarget, AssessmentMode, List<String>, String) -> Unit,
     onCancelAssessment: () -> Unit,
     onOpenFindings: () -> Unit,
     onOpenNetworkDiscovery: () -> Unit,
-    onOpenCodeAnalysis: () -> Unit = {}
+    onOpenCodeAnalysis: () -> Unit = {},
+    onOpenCveSettings: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val isId = strings.languageCode == "id"
@@ -287,12 +290,18 @@ fun NewAssessmentScreen(
             }
             items(SecurityModuleCatalog.modules, key = { it.id }) { mod ->
                 val checked = mod.id in selectedModules
-                val runnable = mod.status == ModuleSupportStatus.READY
+                val isDepAudit = mod.id == SecurityModuleCatalog.MOD_DEPENDENCIES
+                val effectiveStatus = if (isDepAudit && cveFeedConfig.isConnected) {
+                    ModuleSupportStatus.READY
+                } else {
+                    mod.status
+                }
+                val runnable = effectiveStatus == ModuleSupportStatus.READY
                 val isSourceOnly = mod.id in setOf(
                     SecurityModuleCatalog.MOD_SOURCE_STATIC,
                     SecurityModuleCatalog.MOD_DEPENDENCIES
                 )
-                val selectable = mod.status != ModuleSupportStatus.UNSUPPORTED && !isSourceOnly
+                val selectable = effectiveStatus != ModuleSupportStatus.UNSUPPORTED && !isSourceOnly
                 val toggleModule = {
                     if (checked) selectedModules.remove(mod.id)
                     else selectedModules.add(mod.id)
@@ -329,7 +338,7 @@ fun NewAssessmentScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.weight(1f)
                                 )
-                                val (lbl, fg, bg) = when (mod.status) {
+                                val (lbl, fg, bg) = when (effectiveStatus) {
                                     ModuleSupportStatus.READY -> Triple(strings.statusReady, VerifiedEmerald, EmeraldContainer)
                                     ModuleSupportStatus.RUNNING -> Triple(strings.statusRunning, ElectricBlue, BorderNavy)
                                     ModuleSupportStatus.COMPLETED -> Triple(strings.statusCompleted, VerifiedEmerald, EmeraldContainer)
@@ -346,15 +355,23 @@ fun NewAssessmentScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(4.dp))
+                            val noteText = if (isDepAudit && cveFeedConfig.isConnected) {
+                                val providers = cveFeedConfig.activeProviderLabel()
+                                if (isId) "Terhubung ke feed CVE real-time ($providers). Tidak mengarang ID CVE."
+                                else "Connected to live CVE feed ($providers). Never invents CVE identifiers."
+                            } else {
+                                if (isId) mod.limitationsId else mod.limitationsEn
+                            }
                             Row(verticalAlignment = Alignment.Top) {
                                 if (!runnable) {
                                     Icon(Icons.Rounded.Warning, null, tint = SeverityMedium, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 Text(
-                                    if (isId) mod.limitationsId else mod.limitationsEn,
+                                    noteText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (runnable) TextMuted else SeverityMedium
+                                    color = if (isDepAudit && cveFeedConfig.isConnected) VerifiedEmerald
+                                    else if (runnable) TextMuted else SeverityMedium
                                 )
                             }
                             if (isSourceOnly) {
@@ -368,6 +385,26 @@ fun NewAssessmentScreen(
                                     Text(
                                         if (isId) "Buka Analisis Kode & Remediasi"
                                         else "Open Code Analysis & Remediation",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                            if (isDepAudit) {
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = onOpenCveSettings,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("open_cve_settings_shortcut")
+                                ) {
+                                    Text(
+                                        if (isId) {
+                                            if (cveFeedConfig.isConnected) "Kelola Feed CVE & Tutorial"
+                                            else "Atur Feed CVE & Tutorial"
+                                        } else {
+                                            if (cveFeedConfig.isConnected) "Manage CVE Feed & Tutorial"
+                                            else "Connect CVE Feed & Tutorial"
+                                        },
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }

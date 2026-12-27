@@ -31,6 +31,10 @@ import com.example.data.model.SecurityFinding
 import com.example.data.model.SecurityReportRecord
 import com.example.data.model.UserSettings
 import com.example.data.model.ModuleSupportStatus
+import com.example.engine.CveFeedClient
+import com.example.engine.CveFeedConfig
+import com.example.engine.CveFeedStatus
+import com.example.engine.CveLookupResult
 import com.example.engine.DiscoveredHostResult
 import com.example.engine.LocalNetworkInterfaceInfo
 import com.example.engine.NetworkDiscoveryEngine
@@ -118,6 +122,9 @@ class EthicalSecurityViewModel(
     val settings: StateFlow<UserSettings> = preferences.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UserSettings())
 
+    val cveFeedConfig: StateFlow<CveFeedConfig> = preferences.cveFeedConfigFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CveFeedConfig())
+
     val targets: StateFlow<List<AuthorizedTarget>> =
         repository.observeTargets(currentUserId)
             .map { list -> list.sortedByDescending { it.createdAt ?: Timestamp(0, 0) } }
@@ -175,6 +182,15 @@ class EthicalSecurityViewModel(
 
     private val _staticMatches = MutableStateFlow<List<StaticAnalysisMatch>>(emptyList())
     val staticMatches: StateFlow<List<StaticAnalysisMatch>> = _staticMatches.asStateFlow()
+
+    private val _cveTestBusy = MutableStateFlow(false)
+    val cveTestBusy: StateFlow<Boolean> = _cveTestBusy.asStateFlow()
+
+    private val _cveLookupBusy = MutableStateFlow(false)
+    val cveLookupBusy: StateFlow<Boolean> = _cveLookupBusy.asStateFlow()
+
+    private val _cveLookupResult = MutableStateFlow<CveLookupResult?>(null)
+    val cveLookupResult: StateFlow<CveLookupResult?> = _cveLookupResult.asStateFlow()
 
     private val _plannedAssessmentDraft = MutableStateFlow<String?>(null)
     val plannedAssessmentDraft: StateFlow<String?> = _plannedAssessmentDraft.asStateFlow()
@@ -842,6 +858,95 @@ class EthicalSecurityViewModel(
     fun testAiConnection() {
         viewModelScope.launch {
             aiEngine.testConnection(settings.value.selectedModel)
+        }
+    }
+
+    fun saveAndTestCveFeed(
+        osvEnabled: Boolean,
+        nvdEnabled: Boolean,
+        nvdApiKey: String
+    ) {
+        if (_cveTestBusy.value) return
+        val isId = settings.value.language == AppLanguage.ID
+        val cleanKey = nvdApiKey.trim()
+        viewModelScope.launch {
+            if (!osvEnabled && !nvdEnabled) {
+                preferences.saveCveFeedConfig(
+                    CveFeedConfig(
+                        osvEnabled = false,
+                        nvdEnabled = false,
+                        nvdApiKey = cleanKey,
+                        lastStatus = CveFeedStatus.DISABLED,
+                        lastCheckedMs = System.currentTimeMillis(),
+                        lastMessage = if (isId) "Feed CVE dinonaktifkan." else "CVE feed disabled.",
+                        lastLatencyMs = null
+                    )
+                )
+                _bannerMessage.value = if (isId) "Feed CVE dinonaktifkan." else "CVE feed disabled."
+                return@launch
+            }
+            _cveTestBusy.value = true
+            try {
+                val pending = CveFeedConfig(
+                    osvEnabled = osvEnabled,
+                    nvdEnabled = nvdEnabled,
+                    nvdApiKey = cleanKey,
+                    lastStatus = CveFeedStatus.TESTING
+                )
+                val result = CveFeedClient.testConnection(pending, isId = isId)
+                val msg = if (isId) result.messageId else result.messageEn
+                preferences.saveCveFeedConfig(
+                    pending.copy(
+                        lastStatus = if (result.ok) CveFeedStatus.CONNECTED else CveFeedStatus.ERROR,
+                        lastCheckedMs = System.currentTimeMillis(),
+                        lastMessage = msg,
+                        lastLatencyMs = result.latencyMs
+                    )
+                )
+                _bannerMessage.value = msg
+            } finally {
+                _cveTestBusy.value = false
+            }
+        }
+    }
+
+    fun clearNvdApiKey() {
+        val isId = settings.value.language == AppLanguage.ID
+        viewModelScope.launch {
+            preferences.clearNvdApiKey()
+            _bannerMessage.value = if (isId) {
+                "API key NVD lokal telah dihapus."
+            } else {
+                "Local NVD API key removed."
+            }
+        }
+    }
+
+    fun runCveLookupForCode(code: String, filePath: String) {
+        if (_cveLookupBusy.value || code.isBlank()) return
+        val isId = settings.value.language == AppLanguage.ID
+        val cfg = cveFeedConfig.value
+        if (!cfg.hasAnyEnabled) {
+            _bannerMessage.value = if (isId) {
+                "Aktifkan feed CVE terlebih dahulu di Pengaturan."
+            } else {
+                "Enable a CVE feed in Settings first."
+            }
+            return
+        }
+        viewModelScope.launch {
+            _cveLookupBusy.value = true
+            try {
+                val res = CveFeedClient.lookupVulnerabilities(code, filePath, cfg, isId = isId)
+                _cveLookupResult.value = res
+                _bannerMessage.value = if (isId) {
+                    "Cek CVE selesai: ${res.matches.size} advisori dari ${res.queriedCount} dependensi."
+                } else {
+                    "CVE check complete: ${res.matches.size} advisories across ${res.queriedCount} dependencies."
+                }
+            } finally {
+                _cveLookupBusy.value = false
+            }
         }
     }
 

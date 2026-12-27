@@ -172,10 +172,15 @@ fun MainAppShell(
     val aiStreaming by vm.aiStreamingText.collectAsStateWithLifecycle()
     val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
     val staticMatches by vm.staticMatches.collectAsStateWithLifecycle()
+    val cveFeedConfig by vm.cveFeedConfig.collectAsStateWithLifecycle()
+    val cveTestBusy by vm.cveTestBusy.collectAsStateWithLifecycle()
+    val cveLookupBusy by vm.cveLookupBusy.collectAsStateWithLifecycle()
+    val cveLookupResult by vm.cveLookupResult.collectAsStateWithLifecycle()
     val plannedDraft by vm.plannedAssessmentDraft.collectAsStateWithLifecycle()
     val bannerMessage by vm.bannerMessage.collectAsStateWithLifecycle()
 
     var currentRoute by remember { mutableStateOf(AppScreenRoute.DASHBOARD) }
+    var scrollToCveSettings by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(bannerMessage) {
@@ -242,6 +247,7 @@ fun MainAppShell(
                     liveScan = liveScan,
                     plannedDraft = plannedDraft,
                     aiBusy = aiBusy,
+                    cveFeedConfig = cveFeedConfig,
                     onAddTargetClick = { currentRoute = AppScreenRoute.TARGETS },
                     onDraftPlanAi = { concern, target -> vm.draftAssessmentPlanWithAi(concern, target) },
                     onStartAssessment = { target, mode, modules, concern ->
@@ -250,7 +256,11 @@ fun MainAppShell(
                     onCancelAssessment = { vm.cancelActiveAssessment() },
                     onOpenFindings = { currentRoute = AppScreenRoute.VULNERABILITIES },
                     onOpenNetworkDiscovery = { currentRoute = AppScreenRoute.NETWORK_DISCOVERY },
-                    onOpenCodeAnalysis = { currentRoute = AppScreenRoute.REMEDIATION }
+                    onOpenCodeAnalysis = { currentRoute = AppScreenRoute.REMEDIATION },
+                    onOpenCveSettings = {
+                        scrollToCveSettings = true
+                        currentRoute = AppScreenRoute.SETTINGS
+                    }
                 )
 
                 AppScreenRoute.NETWORK_DISCOVERY -> NetworkDiscoveryScreen(
@@ -305,7 +315,15 @@ fun MainAppShell(
                     remediations = remediations,
                     aiBusy = aiBusy,
                     defaultConsent = settings.allowSourceAiUpload,
+                    cveFeedConfig = cveFeedConfig,
+                    cveLookupBusy = cveLookupBusy,
+                    cveLookupResult = cveLookupResult,
                     onRunLocalStatic = { code, path -> vm.runLocalStaticAnalysis(code, path) },
+                    onRunCveLookup = { code, path -> vm.runCveLookupForCode(code, path) },
+                    onOpenCveSettings = {
+                        scrollToCveSettings = true
+                        currentRoute = AppScreenRoute.SETTINGS
+                    },
                     onGenerateAiRemediation = { code, path, lang, mode, consent ->
                         vm.generateAiRemediation(code, path, lang, mode, consentGiven = consent)
                     },
@@ -330,6 +348,10 @@ fun MainAppShell(
                 AppScreenRoute.SETTINGS -> SettingsScreen(
                     settings = settings,
                     diagnostics = diagnostics,
+                    cveFeedConfig = cveFeedConfig,
+                    cveTestBusy = cveTestBusy,
+                    scrollToCveSection = scrollToCveSettings,
+                    onConsumeScrollToCve = { scrollToCveSettings = false },
                     userEmail = Firebase.auth.currentUser?.email.orEmpty(),
                     onLanguageChange = { vm.setLanguage(it) },
                     onModelChange = { vm.setSelectedModel(it) },
@@ -337,6 +359,8 @@ fun MainAppShell(
                     onNotificationsChange = { vm.setNotificationsEnabled(it) },
                     onRateLimitChange = { vm.setRateLimitDelay(it) },
                     onTestAiConnection = { vm.testAiConnection() },
+                    onSaveAndTestCveFeed = { osv, nvd, key -> vm.saveAndTestCveFeed(osv, nvd, key) },
+                    onClearNvdApiKey = { vm.clearNvdApiKey() },
                     onSignOut = onSignOut,
                     onDeleteAllData = { vm.deleteAllData() },
                     onShowMessage = { msg ->

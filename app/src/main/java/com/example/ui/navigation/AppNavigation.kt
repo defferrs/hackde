@@ -86,6 +86,8 @@ import com.example.ui.screens.ScanHistoryScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TargetsScreen
 import com.example.ui.screens.VulnerabilitiesScreen
+import com.example.ui.screens.findingTargetGroupKey
+import com.example.ui.screens.findingsForSameTarget
 import com.example.ui.theme.AbyssNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.MidnightSlate
@@ -168,6 +170,7 @@ fun MainAppShell(
     val liveScan by vm.liveScan.collectAsStateWithLifecycle()
     val networkInterfaces by vm.networkInterfaces.collectAsStateWithLifecycle()
     val liveDiscovery by vm.liveDiscovery.collectAsStateWithLifecycle()
+    val liveCrawl by vm.liveCrawl.collectAsStateWithLifecycle()
     val selectedFindingId by vm.selectedFindingId.collectAsStateWithLifecycle()
     val aiStreaming by vm.aiStreamingText.collectAsStateWithLifecycle()
     val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
@@ -180,6 +183,7 @@ fun MainAppShell(
     val bannerMessage by vm.bannerMessage.collectAsStateWithLifecycle()
 
     var currentRoute by remember { mutableStateOf(AppScreenRoute.DASHBOARD) }
+    var selectedFindingsTargetKey by remember { mutableStateOf<String?>(null) }
     var scrollToCveSettings by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -191,10 +195,13 @@ fun MainAppShell(
 
     if (currentRoute != AppScreenRoute.DASHBOARD) {
         BackHandler {
-            currentRoute = if (currentRoute == AppScreenRoute.EVIDENCE_POC) {
-                AppScreenRoute.VULNERABILITIES
-            } else {
-                AppScreenRoute.DASHBOARD
+            currentRoute = when {
+                currentRoute == AppScreenRoute.EVIDENCE_POC -> AppScreenRoute.VULNERABILITIES
+                currentRoute == AppScreenRoute.VULNERABILITIES && selectedFindingsTargetKey != null -> {
+                    selectedFindingsTargetKey = null
+                    AppScreenRoute.VULNERABILITIES
+                }
+                else -> AppScreenRoute.DASHBOARD
             }
         }
     }
@@ -274,31 +281,50 @@ fun MainAppShell(
 
                 AppScreenRoute.TARGETS -> TargetsScreen(
                     targets = targets,
+                    liveCrawl = liveCrawl,
                     onSaveTarget = { t, done -> vm.saveTarget(t, done) },
-                    onDeleteTarget = { vm.deleteTarget(it) }
+                    onDeleteTarget = { vm.deleteTarget(it) },
+                    onStartCrawl = { vm.startTargetCrawl(it) },
+                    onCancelCrawl = { vm.cancelActiveCrawl() },
+                    onOpenTargetFindings = { targetId ->
+                        selectedFindingsTargetKey = "id:$targetId"
+                        currentRoute = AppScreenRoute.VULNERABILITIES
+                    },
+                    onDismissCrawlSummary = { vm.dismissCrawlSummary() }
                 )
 
                 AppScreenRoute.VULNERABILITIES -> VulnerabilitiesScreen(
                     findings = findings,
+                    targets = targets,
+                    selectedTargetKey = selectedFindingsTargetKey,
+                    onSelectTargetKey = { selectedFindingsTargetKey = it },
                     onOpenFinding = { f ->
+                        selectedFindingsTargetKey = findingTargetGroupKey(f)
                         vm.selectFinding(f.id)
                         currentRoute = AppScreenRoute.EVIDENCE_POC
                     }
                 )
 
-                AppScreenRoute.EVIDENCE_POC -> EvidencePocScreen(
-                    finding = findings.firstOrNull { it.id == selectedFindingId },
-                    allFindings = findings,
-                    aiBusy = aiBusy,
-                    onSelectFinding = { vm.selectFinding(it) },
-                    onUpdateClassification = { f, cls -> vm.updateFindingClassification(f, cls) },
-                    onAnalyzeWithAi = { f, verify -> vm.analyzeFindingWithAi(f, verify) },
-                    onOpenRemediation = { currentRoute = AppScreenRoute.REMEDIATION },
-                    onLearnInLab = { cwe, cat, title ->
-                        labVm.openLessonForFinding(cwe, cat, title)
-                        currentRoute = AppScreenRoute.SECURITY_LAB
+                AppScreenRoute.EVIDENCE_POC -> {
+                    val activeFinding = findings.firstOrNull { it.id == selectedFindingId }
+                    val scopedFindings = remember(activeFinding, findings) {
+                        if (activeFinding != null) findingsForSameTarget(activeFinding, findings)
+                        else findings
                     }
-                )
+                    EvidencePocScreen(
+                        finding = activeFinding,
+                        allFindings = scopedFindings,
+                        aiBusy = aiBusy,
+                        onSelectFinding = { vm.selectFinding(it) },
+                        onUpdateClassification = { f, cls -> vm.updateFindingClassification(f, cls) },
+                        onAnalyzeWithAi = { f, verify -> vm.analyzeFindingWithAi(f, verify) },
+                        onOpenRemediation = { currentRoute = AppScreenRoute.REMEDIATION },
+                        onLearnInLab = { cwe, cat, title ->
+                            labVm.openLessonForFinding(cwe, cat, title)
+                            currentRoute = AppScreenRoute.SECURITY_LAB
+                        }
+                    )
+                }
 
                 AppScreenRoute.AI_ASSISTANT -> AiAssistantScreen(
                     messages = aiMessages,

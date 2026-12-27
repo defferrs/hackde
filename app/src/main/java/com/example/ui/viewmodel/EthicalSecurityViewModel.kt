@@ -31,6 +31,7 @@ import com.example.data.model.SecurityFinding
 import com.example.data.model.SecurityReportRecord
 import com.example.data.model.UserSettings
 import com.example.data.model.ModuleSupportStatus
+import com.example.engine.CrawledUrlItem
 import com.example.engine.CveFeedClient
 import com.example.engine.CveFeedConfig
 import com.example.engine.CveFeedStatus
@@ -39,8 +40,10 @@ import com.example.engine.DiscoveredHostResult
 import com.example.engine.LocalNetworkInterfaceInfo
 import com.example.engine.NetworkDiscoveryEngine
 import com.example.engine.ReportGenerator
+import com.example.engine.SecurityModuleCatalog
 import com.example.engine.SecurityTestingEngine
 import com.example.engine.StaticAnalysisMatch
+import com.example.engine.WebCrawlerEngine
 import com.example.localization.AppLanguage
 import com.google.firebase.Timestamp
 import com.google.firebase.ai.type.content
@@ -83,6 +86,23 @@ data class LiveNetworkDiscoveryState(
     val elapsedMs: Long = 0L,
     val discoveredHosts: List<DiscoveredHostResult> = emptyList(),
     val limitations: String = ""
+)
+
+data class LiveCrawlState(
+    val running: Boolean = false,
+    val targetId: String? = null,
+    val targetName: String = "",
+    val targetUrl: String = "",
+    val stage: String = "",
+    val statusText: String = "",
+    val discoveredCount: Int = 0,
+    val testedCount: Int = 0,
+    val maxUrls: Int = WebCrawlerEngine.MAX_URLS,
+    val findingsCount: Int = 0,
+    val errorCount: Int = 0,
+    val elapsedMs: Long = 0L,
+    val urls: List<CrawledUrlItem> = emptyList(),
+    val blockedReason: String = ""
 )
 
 class EthicalSecurityViewModel(
@@ -200,6 +220,10 @@ class EthicalSecurityViewModel(
 
     private var activeScanJob: Job? = null
     private var activeDiscoveryJob: Job? = null
+    private var activeCrawlJob: Job? = null
+
+    private val _liveCrawl = MutableStateFlow(LiveCrawlState())
+    val liveCrawl: StateFlow<LiveCrawlState> = _liveCrawl.asStateFlow()
 
     init {
         refreshLocalInterfaces()
@@ -438,6 +462,159 @@ class EthicalSecurityViewModel(
 
     fun cancelActiveAssessment() {
         activeScanJob?.cancel()
+    }
+
+    // --- Same-Origin Website Crawler & Per-URL Defensive Testing ---
+    fun startTargetCrawl(target: AuthorizedTarget) {
+        val isId = settings.value.language == AppLanguage.ID
+        if (!target.authorizationConfirmed) {
+            _bannerMessage.value = if (isId) {
+                "Target belum memiliki konfirmasi otorisasi."
+            } else {
+                "Target is missing authorization confirmation."
+            }
+            return
+        }
+        if (activeCrawlJob?.isActive == true) {
+            _bannerMessage.value = if (isId) {
+                "Crawling sedang berjalan. Hentikan dulu sebelum memulai target baru."
+            } else {
+                "A crawl is already running. Cancel it before starting another target."
+            }
+            return
+        }
+        activeCrawlJob = viewModelScope.launch {
+            val startMs = System.currentTimeMillis()
+            val initial = Assessment(
+                targetId = target.id,
+                targetName = target.name,
+                targetUrl = target.urlOrScope,
+                mode = AssessmentMode.AUTONOMOUS.name,
+                status = AssessmentStatus.RUNNING.name,
+                currentStage = "Crawling",
+                selectedModules = listOf(
+                    SecurityModuleCatalog.MOD_HEADERS,
+                    SecurityModuleCatalog.MOD_TLS,
+                    SecurityModuleCatalog.MOD_COOKIES,
+                    SecurityModuleCatalog.MOD_EXPOSURE
+                ),
+                pendingChecks = WebCrawlerEngine.MAX_URLS.toLong()
+            )
+            val createdId = repository.createAssessment(initial).getOrElse { e ->
+                _bannerMessage.value = e.localizedMessage ?: "Could not create crawl assessment."
+                return@launch
+            }
+            repository.addAuditLog(
+                action = "CRAWL_STARTED",
+                target = target.urlOrScope,
+                detail = "MaxUrls=${WebCrawlerEngine.MAX_URLS}, MaxDepth=${WebCrawlerEngine.MAX_DEPTH}",
+                severity = "INFO"
+            )
+            _liveCrawl.value = LiveCrawlState(
+                running = true,
+                targetId = target.id,
+                targetName = target.name,
+                targetUrl = target.urlOrScope,
+                stage = if (isId) "Validasi & TLS..." else "Validating & TLS...",
+                statusText = "RUNNING"
+            )
+            try {
+                val res = WebCrawlerEngine.crawlAndAssessTarget(
+                    target = target,
+                    assessmentId = createdId,
+                    rateLimitDelayMs = settings.value.rateLimitDelayMs,
+                    testingEngine = testingEngine
+                ) { prog ->
+                    _liveCrawl.value = _liveCrawl.value.copy(
+                        stage = prog.stage,
+                        discoveredCount = prog.discoveredCount,
+                        testedCount = prog.testedCount,
+                        findingsCount = prog.findingsCount,
+                        errorCount = prog.errorCount,
+                        elapsedMs = System.currentTimeMillis() - startMs,
+                        urls = prog.urls
+                    )
+                }
+
+                for (f in res.findings) {
+                    repository.addFinding(f)
+                }
+
+                val finalStatus = if (res.blockedReason.isNotBlank()) {
+                    AssessmentStatus.FAILED.name
+                } else {
+                    AssessmentStatus.COMPLETED.name
+                }
+                repository.updateAssessmentProgress(
+                    assessmentId = createdId,
+                    status = finalStatus,
+                    currentStage = finalStatus,
+                    completedChecks = res.crawledUrls.size.toLong(),
+                    pendingChecks = 0L,
+                    findingsCount = res.findings.size.toLong(),
+                    errorCount = res.errorCount.toLong(),
+                    elapsedMs = res.elapsedMs,
+                    aiSummary = res.observationsSummary.take(4000),
+                    limitations = if (res.blockedReason.isNotBlank()) res.blockedReason else {
+                        "Same-origin BFS crawl bounded to ${WebCrawlerEngine.MAX_URLS} URLs, depth ${WebCrawlerEngine.MAX_DEPTH}. Forms are never submitted."
+                    }
+                )
+                _liveCrawl.value = _liveCrawl.value.copy(
+                    running = false,
+                    statusText = finalStatus,
+                    stage = finalStatus,
+                    discoveredCount = res.crawledUrls.size,
+                    testedCount = res.crawledUrls.size,
+                    findingsCount = res.findings.size,
+                    errorCount = res.errorCount,
+                    elapsedMs = res.elapsedMs,
+                    urls = res.crawledUrls,
+                    blockedReason = res.blockedReason
+                )
+                repository.addAuditLog(
+                    action = "CRAWL_$finalStatus",
+                    target = target.urlOrScope,
+                    detail = "Urls=${res.crawledUrls.size}, Findings=${res.findings.size}, Errors=${res.errorCount}",
+                    severity = if (res.errorCount > 0) "WARNING" else "INFO"
+                )
+                _bannerMessage.value = if (res.blockedReason.isNotBlank()) {
+                    res.blockedReason
+                } else if (isId) {
+                    "Crawl selesai: ${res.crawledUrls.size} URL diuji, ${res.findings.size} temuan disimpan."
+                } else {
+                    "Crawl finished: ${res.crawledUrls.size} URLs checked, ${res.findings.size} findings saved."
+                }
+                postScanNotification(target.name, res.findings.size)
+            } catch (e: CancellationException) {
+                repository.updateAssessmentProgress(
+                    assessmentId = createdId,
+                    status = AssessmentStatus.CANCELLED.name,
+                    currentStage = "CANCELLED",
+                    completedChecks = _liveCrawl.value.testedCount.toLong(),
+                    pendingChecks = 0L,
+                    findingsCount = _liveCrawl.value.findingsCount.toLong(),
+                    errorCount = _liveCrawl.value.errorCount.toLong(),
+                    elapsedMs = System.currentTimeMillis() - startMs
+                )
+                repository.addAuditLog("CRAWL_CANCELLED", target.urlOrScope, "Cancelled by user", "WARNING")
+                _liveCrawl.value = _liveCrawl.value.copy(
+                    running = false,
+                    statusText = "CANCELLED",
+                    stage = if (isId) "Dibatalkan" else "Cancelled"
+                )
+                throw e
+            }
+        }
+    }
+
+    fun cancelActiveCrawl() {
+        activeCrawlJob?.cancel()
+    }
+
+    fun dismissCrawlSummary() {
+        if (!_liveCrawl.value.running) {
+            _liveCrawl.value = LiveCrawlState()
+        }
     }
 
     // --- Authorized Network Discovery ---

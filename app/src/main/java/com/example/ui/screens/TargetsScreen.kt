@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -51,6 +53,7 @@ import com.example.engine.SecurityModuleCatalog
 import com.example.localization.LocalAppStrings
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GlassCard
+import com.example.ui.components.LiveCrawlStatusCard
 import com.example.ui.components.ScreenHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AbyssNavy
@@ -61,14 +64,21 @@ import com.example.ui.theme.SeverityMedium
 import com.example.ui.theme.SeverityMediumBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.VerifiedEmerald
+import com.example.ui.viewmodel.LiveCrawlState
 
 @Composable
 fun TargetsScreen(
     targets: List<AuthorizedTarget>,
+    liveCrawl: LiveCrawlState = LiveCrawlState(),
     onSaveTarget: (AuthorizedTarget, () -> Unit) -> Unit,
-    onDeleteTarget: (AuthorizedTarget) -> Unit
+    onDeleteTarget: (AuthorizedTarget) -> Unit,
+    onStartCrawl: (AuthorizedTarget) -> Unit = {},
+    onCancelCrawl: () -> Unit = {},
+    onOpenTargetFindings: (String) -> Unit = {},
+    onDismissCrawlSummary: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    val isId = strings.languageCode == "id"
     var showAddDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -96,6 +106,19 @@ fun TargetsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (liveCrawl.running || liveCrawl.statusText.isNotBlank()) {
+                    item(key = "live_crawl_card") {
+                        LiveCrawlStatusCard(
+                            state = liveCrawl,
+                            isId = isId,
+                            onCancel = onCancelCrawl,
+                            onOpenFindings = {
+                                liveCrawl.targetId?.let { onOpenTargetFindings(it) }
+                            },
+                            onDismiss = onDismissCrawlSummary
+                        )
+                    }
+                }
                 if (targets.isEmpty()) {
                     item {
                         EmptyStateCard(
@@ -162,6 +185,34 @@ fun TargetsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextMuted
                                 )
+                            }
+                            val isCrawlable = target.authorizationConfirmed && target.targetType in setOf(
+                                TargetType.WEBSITE.name,
+                                TargetType.WEB_APP.name,
+                                TargetType.API.name
+                            )
+                            if (isCrawlable) {
+                                Spacer(Modifier.height(10.dp))
+                                val isThisTargetCrawling = liveCrawl.running && liveCrawl.targetId == target.id
+                                OutlinedButton(
+                                    onClick = { onStartCrawl(target) },
+                                    enabled = !liveCrawl.running,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("start_crawl_${target.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (isThisTargetCrawling) {
+                                            if (isId) "Sedang Crawling..." else "Crawling..."
+                                        } else {
+                                            if (isId) "Mulai Crawl & Uji (maks 20 URL)" else "Start Crawl & Test (max 20 URLs)"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
                             }
                         }
                     }

@@ -377,7 +377,7 @@ object WebCrawlerEngine {
     }
 
     /**
-     * Bounded BFS same-origin website crawl + passive/non-destructive checks on each URL.
+     * Bounded BFS same-origin website crawl + passive or deep non-destructive checks on each URL.
      * Strictly honors MAX_URLS (20), MAX_DEPTH (2), ScopeValidator, excludedPaths, and rateLimitDelayMs.
      */
     suspend fun crawlAndAssessTarget(
@@ -385,6 +385,7 @@ object WebCrawlerEngine {
         assessmentId: String,
         rateLimitDelayMs: Long,
         testingEngine: SecurityTestingEngine,
+        crawlMode: CrawlMode = CrawlMode.FAST_PASSIVE,
         onProgress: suspend (CrawlProgressUpdate) -> Unit
     ): CrawlExecutionResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
@@ -454,6 +455,31 @@ object WebCrawlerEngine {
                 throw ce
             } catch (_: Exception) {
                 errorCount++
+            }
+        }
+
+        if (crawlMode == CrawlMode.DEEP_ACTIVE) {
+            onProgress(
+                CrawlProgressUpdate(
+                    stage = "Metadata Publik (robots/security.txt/sitemap)",
+                    discoveredCount = queuedSet.size,
+                    testedCount = 0,
+                    findingsCount = allFindings.size,
+                    errorCount = errorCount,
+                    urls = emptyList()
+                )
+            )
+            val (metaFindings, metaErrors) = DeepActiveCrawlChecks.runOriginMetadataChecks(
+                httpClient = httpClient,
+                target = target,
+                assessmentId = assessmentId,
+                seedUrl = seedUrl,
+                rateLimitDelayMs = delayMs
+            )
+            errorCount += metaErrors
+            metaFindings.forEach { f ->
+                val k = "${f.title}|${f.affectedComponent}"
+                if (dedupKeys.add(k)) allFindings += f
             }
         }
 
@@ -529,6 +555,37 @@ object WebCrawlerEngine {
                         }
                     }
 
+                    // In DEEP_ACTIVE mode, run non-destructive CORS, OPTIONS, canary, and API hygiene probes on each URL
+                    if (crawlMode == CrawlMode.DEEP_ACTIVE) {
+                        onProgress(
+                            CrawlProgressUpdate(
+                                stage = "Uji Aktif Aman $path (CORS/OPTIONS/Kanari)",
+                                discoveredCount = queuedSet.size.coerceAtMost(MAX_URLS),
+                                testedCount = results.size,
+                                findingsCount = allFindings.size,
+                                errorCount = errorCount,
+                                urls = results.toList()
+                            )
+                        )
+                        val (deepFindings, deepErrors) = DeepActiveCrawlChecks.runDeepChecksForUrl(
+                            httpClient = httpClient,
+                            target = target,
+                            assessmentId = assessmentId,
+                            url = currentUrl,
+                            baseStatusCode = code,
+                            baseHeaders = resp.headers,
+                            rateLimitDelayMs = delayMs
+                        )
+                        errorCount += deepErrors
+                        deepFindings.forEach { f ->
+                            val k = "${f.title}|${f.affectedComponent}"
+                            if (dedupKeys.add(k)) {
+                                allFindings += f
+                                addedForUrl++
+                            }
+                        }
+                    }
+
                     results += CrawledUrlItem(
                         url = currentUrl,
                         path = path,
@@ -563,7 +620,8 @@ object WebCrawlerEngine {
         }
 
         val elapsed = System.currentTimeMillis() - startMs
-        val summary = "Crawled ${results.size} same-origin URL(s) (max depth $MAX_DEPTH, limit $MAX_URLS). Found ${allFindings.size} deduplicated defensive finding(s)."
+        val modeLabel = if (crawlMode == CrawlMode.DEEP_ACTIVE) "deep non-destructive active" else "fast passive"
+        val summary = "Crawled ${results.size} same-origin URL(s) in $modeLabel mode (max depth $MAX_DEPTH, limit $MAX_URLS). Found ${allFindings.size} deduplicated finding(s)."
         onProgress(
             CrawlProgressUpdate(
                 stage = "Selesai",

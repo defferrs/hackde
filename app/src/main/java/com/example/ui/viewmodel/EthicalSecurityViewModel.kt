@@ -31,6 +31,7 @@ import com.example.data.model.SecurityFinding
 import com.example.data.model.SecurityReportRecord
 import com.example.data.model.UserSettings
 import com.example.data.model.ModuleSupportStatus
+import com.example.engine.CrawlMode
 import com.example.engine.CrawledUrlItem
 import com.example.engine.CveFeedClient
 import com.example.engine.CveFeedConfig
@@ -95,6 +96,7 @@ data class LiveCrawlState(
     val targetUrl: String = "",
     val stage: String = "",
     val statusText: String = "",
+    val modeLabel: String = "",
     val discoveredCount: Int = 0,
     val testedCount: Int = 0,
     val maxUrls: Int = WebCrawlerEngine.MAX_URLS,
@@ -465,7 +467,10 @@ class EthicalSecurityViewModel(
     }
 
     // --- Same-Origin Website Crawler & Per-URL Defensive Testing ---
-    fun startTargetCrawl(target: AuthorizedTarget) {
+    fun startTargetCrawl(
+        target: AuthorizedTarget,
+        crawlMode: CrawlMode = CrawlMode.FAST_PASSIVE
+    ) {
         val isId = settings.value.language == AppLanguage.ID
         if (!target.authorizationConfirmed) {
             _bannerMessage.value = if (isId) {
@@ -483,21 +488,37 @@ class EthicalSecurityViewModel(
             }
             return
         }
+        val modeLabel = if (crawlMode == CrawlMode.DEEP_ACTIVE) {
+            if (isId) "Mendalam (Aktif Aman)" else "Deep (Active Safe)"
+        } else {
+            if (isId) "Cepat (Pasif)" else "Fast (Passive)"
+        }
         activeCrawlJob = viewModelScope.launch {
             val startMs = System.currentTimeMillis()
+            val selectedModules = if (crawlMode == CrawlMode.DEEP_ACTIVE) {
+                listOf(
+                    SecurityModuleCatalog.MOD_HEADERS,
+                    SecurityModuleCatalog.MOD_TLS,
+                    SecurityModuleCatalog.MOD_COOKIES,
+                    SecurityModuleCatalog.MOD_EXPOSURE,
+                    SecurityModuleCatalog.MOD_ACTIVE_WEB
+                )
+            } else {
+                listOf(
+                    SecurityModuleCatalog.MOD_HEADERS,
+                    SecurityModuleCatalog.MOD_TLS,
+                    SecurityModuleCatalog.MOD_COOKIES,
+                    SecurityModuleCatalog.MOD_EXPOSURE
+                )
+            }
             val initial = Assessment(
                 targetId = target.id,
                 targetName = target.name,
                 targetUrl = target.urlOrScope,
                 mode = AssessmentMode.AUTONOMOUS.name,
                 status = AssessmentStatus.RUNNING.name,
-                currentStage = "Crawling",
-                selectedModules = listOf(
-                    SecurityModuleCatalog.MOD_HEADERS,
-                    SecurityModuleCatalog.MOD_TLS,
-                    SecurityModuleCatalog.MOD_COOKIES,
-                    SecurityModuleCatalog.MOD_EXPOSURE
-                ),
+                currentStage = "Crawling ($modeLabel)",
+                selectedModules = selectedModules,
                 pendingChecks = WebCrawlerEngine.MAX_URLS.toLong()
             )
             val createdId = repository.createAssessment(initial).getOrElse { e ->
@@ -507,7 +528,7 @@ class EthicalSecurityViewModel(
             repository.addAuditLog(
                 action = "CRAWL_STARTED",
                 target = target.urlOrScope,
-                detail = "MaxUrls=${WebCrawlerEngine.MAX_URLS}, MaxDepth=${WebCrawlerEngine.MAX_DEPTH}",
+                detail = "Mode=${crawlMode.name}, MaxUrls=${WebCrawlerEngine.MAX_URLS}, MaxDepth=${WebCrawlerEngine.MAX_DEPTH}",
                 severity = "INFO"
             )
             _liveCrawl.value = LiveCrawlState(
@@ -515,15 +536,17 @@ class EthicalSecurityViewModel(
                 targetId = target.id,
                 targetName = target.name,
                 targetUrl = target.urlOrScope,
-                stage = if (isId) "Validasi & TLS..." else "Validating & TLS...",
-                statusText = "RUNNING"
+                stage = if (isId) "Validasi & TLS ($modeLabel)..." else "Validating & TLS ($modeLabel)...",
+                statusText = "RUNNING",
+                modeLabel = modeLabel
             )
             try {
                 val res = WebCrawlerEngine.crawlAndAssessTarget(
                     target = target,
                     assessmentId = createdId,
                     rateLimitDelayMs = settings.value.rateLimitDelayMs,
-                    testingEngine = testingEngine
+                    testingEngine = testingEngine,
+                    crawlMode = crawlMode
                 ) { prog ->
                     _liveCrawl.value = _liveCrawl.value.copy(
                         stage = prog.stage,
@@ -614,6 +637,40 @@ class EthicalSecurityViewModel(
     fun dismissCrawlSummary() {
         if (!_liveCrawl.value.running) {
             _liveCrawl.value = LiveCrawlState()
+        }
+    }
+
+    fun deleteTargetFolder(
+        targetId: String?,
+        targetName: String,
+        findingIds: List<String>,
+        onDeleted: () -> Unit = {}
+    ) {
+        val isId = settings.value.language == AppLanguage.ID
+        viewModelScope.launch {
+            repository.deleteTargetFolderAndFindings(
+                targetId = targetId,
+                findingIds = findingIds
+            ).onSuccess {
+                repository.addAuditLog(
+                    action = "TARGET_FOLDER_DELETED",
+                    target = targetName,
+                    detail = "Removed ${findingIds.size} finding(s) and target record=${!targetId.isNullOrBlank()}",
+                    severity = "WARNING"
+                )
+                onDeleted()
+                _bannerMessage.value = if (isId) {
+                    "Folder \"$targetName\" beserta ${findingIds.size} temuan dan targetnya berhasil dihapus."
+                } else {
+                    "Folder \"$targetName\", ${findingIds.size} finding(s), and target record deleted."
+                }
+            }.onFailure { e ->
+                _bannerMessage.value = e.localizedMessage ?: if (isId) {
+                    "Gagal menghapus folder target."
+                } else {
+                    "Failed to delete target folder."
+                }
+            }
         }
     }
 

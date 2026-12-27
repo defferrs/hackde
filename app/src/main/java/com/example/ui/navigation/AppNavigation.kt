@@ -284,7 +284,7 @@ fun MainAppShell(
                     liveCrawl = liveCrawl,
                     onSaveTarget = { t, done -> vm.saveTarget(t, done) },
                     onDeleteTarget = { vm.deleteTarget(it) },
-                    onStartCrawl = { vm.startTargetCrawl(it) },
+                    onStartCrawl = { target, mode -> vm.startTargetCrawl(target, mode) },
                     onCancelCrawl = { vm.cancelActiveCrawl() },
                     onOpenTargetFindings = { targetId ->
                         selectedFindingsTargetKey = "id:$targetId"
@@ -298,6 +298,18 @@ fun MainAppShell(
                     targets = targets,
                     selectedTargetKey = selectedFindingsTargetKey,
                     onSelectTargetKey = { selectedFindingsTargetKey = it },
+                    onDeleteTargetFolder = { group ->
+                        vm.deleteTargetFolder(
+                            targetId = group.targetId.takeIf { it.isNotBlank() },
+                            targetName = group.displayName,
+                            findingIds = group.findings.map { it.id },
+                            onDeleted = {
+                                if (selectedFindingsTargetKey == group.groupKey) {
+                                    selectedFindingsTargetKey = null
+                                }
+                            }
+                        )
+                    },
                     onOpenFinding = { f ->
                         selectedFindingsTargetKey = findingTargetGroupKey(f)
                         vm.selectFinding(f.id)

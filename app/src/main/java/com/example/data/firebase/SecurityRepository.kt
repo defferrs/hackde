@@ -145,6 +145,41 @@ class SecurityRepository(
         }
     }
 
+    suspend fun deleteTargetFolderAndFindings(
+        targetId: String?,
+        findingIds: List<String>
+    ): Result<Unit> {
+        var path = "users/unauthenticated/findings"
+        return try {
+            val uid = requireUserId()
+            val root = userRoot(uid)
+            val findingsCol = root.collection("findings")
+            path = findingsCol.path
+
+            val validFindingIds = findingIds.filter { it.isNotBlank() }.distinct()
+            val chunks = validFindingIds.chunked(400)
+            for (chunk in chunks) {
+                val batch = db.batch()
+                chunk.forEach { fid ->
+                    batch.delete(findingsCol.document(fid))
+                }
+                batch.commit().await()
+            }
+
+            if (!targetId.isNullOrBlank()) {
+                val targetRef = root.collection("targets").document(targetId)
+                path = targetRef.path
+                targetRef.delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun createAssessment(assessment: Assessment): Result<String> {
         var path = "users/unauthenticated/assessments"
         return try {

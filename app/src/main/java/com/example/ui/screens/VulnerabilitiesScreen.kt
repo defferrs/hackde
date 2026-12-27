@@ -19,10 +19,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -71,11 +76,13 @@ fun VulnerabilitiesScreen(
     targets: List<AuthorizedTarget> = emptyList(),
     selectedTargetKey: String? = null,
     onSelectTargetKey: (String?) -> Unit = {},
+    onDeleteTargetFolder: (TargetFindingGroup) -> Unit = {},
     onOpenFinding: (SecurityFinding) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val isId = strings.languageCode == "id"
     val unassignedLabel = if (isId) "Target Lainnya / Umum" else "Other / Unassigned Target"
+    var folderToDelete by remember { mutableStateOf<TargetFindingGroup?>(null) }
 
     val targetGroups = remember(findings, targets, unassignedLabel) {
         groupFindingsByTarget(findings, targets, unassignedLabel)
@@ -153,7 +160,17 @@ fun VulnerabilitiesScreen(
                                     fg = ElectricBlue,
                                     bg = SeverityLowBg
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = { folderToDelete = group },
+                                    modifier = Modifier.testTag("delete_folder_${group.groupKey}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = if (isId) "Hapus folder target" else "Delete target folder",
+                                        tint = SeverityCritical,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = if (isId) "Buka folder target" else "Open target folder",
@@ -217,28 +234,47 @@ fun VulnerabilitiesScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(if (isId) "Semua Target" else "All Targets")
                 }
-                if (activeGroup.scopeLabel.isNotBlank() && activeGroup.scopeLabel != activeGroup.displayName) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Language,
-                            contentDescription = null,
-                            tint = ElectricBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            activeGroup.scopeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                OutlinedButton(
+                    onClick = { folderToDelete = activeGroup },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("findings_delete_active_folder_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = SeverityCritical,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (isId) "Hapus Folder" else "Delete Folder",
+                        color = SeverityCritical,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            if (activeGroup.scopeLabel.isNotBlank() && activeGroup.scopeLabel != activeGroup.displayName) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = ElectricBlue,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        activeGroup.scopeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -392,6 +428,43 @@ fun VulnerabilitiesScreen(
                 }
             }
         }
+    }
+
+    val pendingDelete = folderToDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { folderToDelete = null },
+            title = {
+                Text(if (isId) "Hapus Folder Target?" else "Delete Target Folder?")
+            },
+            text = {
+                Text(
+                    if (isId) {
+                        "Semua ${pendingDelete.totalCount} temuan di folder \"${pendingDelete.displayName}\" beserta data targetnya dari daftar Target akan dihapus secara permanen."
+                    } else {
+                        "All ${pendingDelete.totalCount} finding(s) in \"${pendingDelete.displayName}\" and its target entry from the Targets list will be permanently deleted."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetGroup = pendingDelete
+                        folderToDelete = null
+                        onDeleteTargetFolder(targetGroup)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SeverityCritical),
+                    modifier = Modifier.testTag("confirm_delete_folder_btn")
+                ) {
+                    Text(if (isId) "Hapus" else "Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderToDelete = null }) {
+                    Text(strings.commonCancel)
+                }
+            }
+        )
     }
 }
 

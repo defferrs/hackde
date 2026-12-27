@@ -699,93 +699,7 @@ class SecurityTestingEngine {
         if (code.isBlank()) return emptyList()
         val lines = code.lines()
         val results = mutableListOf<StaticAnalysisMatch>()
-
-        data class Rule(
-            val title: String,
-            val regex: Regex,
-            val severity: SeverityLevel,
-            val confidence: Long,
-            val cwe: String,
-            val owasp: String,
-            val explanation: String,
-            val impact: String,
-            val remediation: String
-        )
-
-        val rules = listOf(
-            Rule(
-                "Possible Hardcoded Secret or API Key",
-                Regex("""(?i)(api[_-]?key|secret[_-]?key|client[_-]?secret|password|auth[_-]?token|private[_-]?key)\s*[:=]\s*["'][A-Za-z0-9+/=_\-]{12,}["']"""),
-                SeverityLevel.HIGH, 82L, "CWE-798", "A07:2021 Identification and Authentication Failures",
-                "A literal credential-like string appears hardcoded in source code.",
-                "Secrets committed to source repositories can be extracted and abused.",
-                "Move secrets to environment variables, secret managers, or BuildConfig injection."
-            ),
-            Rule(
-                "Weak Cryptographic Hash (MD5 / SHA-1)",
-                Regex("""(?i)(MessageDigest\.getInstance\(\s*["'](MD5|SHA-?1)["']|hashlib\.(md5|sha1)\(|md5\(|sha1\()"""),
-                SeverityLevel.MEDIUM, 90L, "CWE-328", "A02:2021 Cryptographic Failures",
-                "MD5 and SHA-1 are collision-prone and unsuitable for passwords or integrity signatures.",
-                "Attackers may forge colliding inputs or crack password hashes rapidly.",
-                "Use SHA-256/SHA-3 for digests and Argon2id/bcrypt/scrypt for password hashing."
-            ),
-            Rule(
-                "Raw SQL String Concatenation Indicator",
-                Regex("""(?i)(SELECT|INSERT|UPDATE|DELETE)\s+.+[\+\$]\{?.+"""),
-                SeverityLevel.HIGH, 70L, "CWE-89", "A03:2021 Injection",
-                "Dynamic string concatenation inside a SQL-like statement may indicate SQL injection risk.",
-                "Untrusted user input could alter query structure if not parameterized.",
-                "Use parameterized queries / prepared statements instead of string concatenation."
-            ),
-            Rule(
-                "Unsafe Dynamic Evaluation / HTML Injection Sink",
-                Regex("""(?i)(\beval\s*\(|innerHTML\s*=|outerHTML\s*=|dangerouslySetInnerHTML|document\.write\()"""),
-                SeverityLevel.HIGH, 78L, "CWE-79", "A03:2021 Injection",
-                "Direct DOM HTML injection or eval() can execute untrusted scripts.",
-                "Cross-site scripting (XSS) if untrusted data reaches this sink.",
-                "Use safe text bindings/escaping and avoid eval()."
-            ),
-            Rule(
-                "Disabled TLS Certificate Verification",
-                Regex("""(?i)(TrustAllCerts|X509TrustManager|ALLOW_ALL_HOSTNAME_VERIFIER|rejectUnauthorized\s*:\s*false|verify\s*=\s*False)"""),
-                SeverityLevel.CRITICAL, 88L, "CWE-295", "A02:2021 Cryptographic Failures",
-                "TLS certificate or hostname verification appears disabled.",
-                "Enables trivial man-in-the-middle interception of encrypted traffic.",
-                "Remove custom trust-all handlers and use the platform's default certificate validation."
-            ),
-            Rule(
-                "Insecure Cleartext HTTP URL or Registry",
-                Regex("""http://(?!localhost|127\.0\.0\.1|schemas\.android\.com|www\.w3\.org)[a-zA-Z0-9.\-]+"""),
-                SeverityLevel.LOW, 75L, "CWE-319", "A02:2021 Cryptographic Failures",
-                "Plaintext http:// endpoint or dependency repository detected.",
-                "Traffic could be intercepted or tampered with in transit.",
-                "Upgrade URLs and package registries to https://."
-            ),
-            Rule(
-                "Android Hardening Flag (Cleartext / Backup)",
-                Regex("""android:(usesCleartextTraffic|allowBackup)\s*=\s*["']true["']"""),
-                SeverityLevel.MEDIUM, 85L, "CWE-312", "A05:2021 Security Misconfiguration",
-                "Android manifest enables cleartext network traffic or full app data backup.",
-                "Sensitive local data or network traffic may be exposed.",
-                "Set android:usesCleartextTraffic=\"false\" and android:allowBackup=\"false\" unless explicitly needed."
-            ),
-            Rule(
-                "WebView JavaScript Interface / File Access Risk",
-                Regex("""(setJavaScriptEnabled\s*\(\s*true\s*\)|setAllowFileAccess\s*\(\s*true\s*\))"""),
-                SeverityLevel.MEDIUM, 72L, "CWE-749", "A05:2021 Security Misconfiguration",
-                "WebView enables JavaScript or local file access; ensure untrusted URLs cannot load.",
-                "Could enable script execution or local file reading inside the app sandbox.",
-                "Disable file access and restrict allowed navigation origins strictly."
-            ),
-            Rule(
-                "Potential Dynamic / Unpinned Dependency Version",
-                Regex("""(?i)(".*"|\'.*\')\s*:\s*["'](\*|latest|>=)"""),
-                SeverityLevel.LOW, 74L, "CWE-1104", "A06:2021 Vulnerable and Outdated Components",
-                "Wildcard or floating dependency version detected in manifest.",
-                "Non-reproducible builds may silently pull breaking or compromised releases.",
-                "Pin explicit verified dependency versions and commit lockfiles."
-            )
-        )
+        val rules = StaticAnalysisRules.all
 
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()
@@ -811,6 +725,6 @@ class SecurityTestingEngine {
                 }
             }
         }
-        return results.take(40)
+        return results.take(60)
     }
 }

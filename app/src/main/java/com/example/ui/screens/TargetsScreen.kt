@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AuthorizedTarget
 import com.example.data.model.TargetType
+import com.example.engine.CrawlMode
 import com.example.engine.SecurityModuleCatalog
 import com.example.localization.LocalAppStrings
 import com.example.ui.components.EmptyStateCard
@@ -72,7 +73,7 @@ fun TargetsScreen(
     liveCrawl: LiveCrawlState = LiveCrawlState(),
     onSaveTarget: (AuthorizedTarget, () -> Unit) -> Unit,
     onDeleteTarget: (AuthorizedTarget) -> Unit,
-    onStartCrawl: (AuthorizedTarget) -> Unit = {},
+    onStartCrawl: (AuthorizedTarget, CrawlMode) -> Unit = { _, _ -> },
     onCancelCrawl: () -> Unit = {},
     onOpenTargetFindings: (String) -> Unit = {},
     onDismissCrawlSummary: () -> Unit = {}
@@ -80,6 +81,7 @@ fun TargetsScreen(
     val strings = LocalAppStrings.current
     val isId = strings.languageCode == "id"
     var showAddDialog by remember { mutableStateOf(false) }
+    var selectedCrawlMode by remember { mutableStateOf(CrawlMode.DEEP_ACTIVE) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -117,6 +119,47 @@ fun TargetsScreen(
                             },
                             onDismiss = onDismissCrawlSummary
                         )
+                    }
+                }
+                if (targets.isNotEmpty()) {
+                    item(key = "crawl_mode_selector") {
+                        GlassCard {
+                            Text(
+                                if (isId) "Mode Crawling & Pengujian" else "Crawl & Testing Mode",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = selectedCrawlMode == CrawlMode.FAST_PASSIVE,
+                                    onClick = { selectedCrawlMode = CrawlMode.FAST_PASSIVE },
+                                    label = {
+                                        Text(if (isId) "Cepat (Pasif)" else "Fast (Passive)")
+                                    },
+                                    modifier = Modifier.testTag("crawl_mode_fast_chip")
+                                )
+                                FilterChip(
+                                    selected = selectedCrawlMode == CrawlMode.DEEP_ACTIVE,
+                                    onClick = { selectedCrawlMode = CrawlMode.DEEP_ACTIVE },
+                                    label = {
+                                        Text(if (isId) "Mendalam (Aktif Aman)" else "Deep (Active Safe)")
+                                    },
+                                    modifier = Modifier.testTag("crawl_mode_deep_chip")
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (selectedCrawlMode == CrawlMode.DEEP_ACTIVE) {
+                                    if (isId) "Menjalankan header, cookie, HTML pasif + CORS origin acak, OPTIONS, kanari aman, higienitas API, & metadata publik (robots/security.txt/sitemap/crossdomain). Tetap non-destruktif."
+                                    else "Runs passive header/cookie/HTML checks plus CORS origin probe, OPTIONS, inert canary, API hygiene, and public metadata checks (robots/security.txt/sitemap/crossdomain). Strictly non-destructive."
+                                } else {
+                                    if (isId) "Pemeriksaan cepat baca-saja (header keamanan, cookie, banner/CORS, form CSRF, mixed content, & error verbose)."
+                                    else "Fast read-only check (security headers, cookies, banners/CORS, CSRF forms, mixed content, & verbose errors)."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
                     }
                 }
                 if (targets.isEmpty()) {
@@ -195,7 +238,7 @@ fun TargetsScreen(
                                 Spacer(Modifier.height(10.dp))
                                 val isThisTargetCrawling = liveCrawl.running && liveCrawl.targetId == target.id
                                 OutlinedButton(
-                                    onClick = { onStartCrawl(target) },
+                                    onClick = { onStartCrawl(target, selectedCrawlMode) },
                                     enabled = !liveCrawl.running,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -205,10 +248,12 @@ fun TargetsScreen(
                                     Icon(Icons.Rounded.Radar, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        if (isThisTargetCrawling) {
-                                            if (isId) "Sedang Crawling..." else "Crawling..."
-                                        } else {
-                                            if (isId) "Mulai Crawl & Uji (maks 20 URL)" else "Start Crawl & Test (max 20 URLs)"
+                                        when {
+                                            isThisTargetCrawling -> if (isId) "Sedang Crawling..." else "Crawling..."
+                                            selectedCrawlMode == CrawlMode.DEEP_ACTIVE ->
+                                                if (isId) "Mulai Crawl Mendalam (maks 20 URL)" else "Start Deep Crawl (max 20 URLs)"
+                                            else ->
+                                                if (isId) "Mulai Crawl Cepat (maks 20 URL)" else "Start Fast Crawl (max 20 URLs)"
                                         },
                                         style = MaterialTheme.typography.labelMedium
                                     )

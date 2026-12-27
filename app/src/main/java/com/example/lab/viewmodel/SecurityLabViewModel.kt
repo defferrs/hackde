@@ -21,6 +21,7 @@ import com.example.lab.data.LabScenarioCatalog
 import com.example.lab.data.LabSection
 import com.example.lab.data.LabTutorMode
 import com.example.lab.engine.LabEvaluationEngine
+import com.example.lab.engine.LabSandboxTab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +81,9 @@ class SecurityLabViewModel(
 
     private val _activeSection = MutableStateFlow(LabSection.DASHBOARD)
     val activeSection: StateFlow<LabSection> = _activeSection.asStateFlow()
+
+    private val _sandboxTab = MutableStateFlow(LabSandboxTab.BROWSER)
+    val sandboxTab: StateFlow<LabSandboxTab> = _sandboxTab.asStateFlow()
 
     private val _selectedLevel = MutableStateFlow(LabLevel.BEGINNER)
     val selectedLevel: StateFlow<LabLevel> = _selectedLevel.asStateFlow()
@@ -161,6 +165,21 @@ class SecurityLabViewModel(
 
     fun openSection(section: LabSection) {
         _activeSection.value = section
+    }
+
+    fun setSandboxTab(tab: LabSandboxTab) {
+        _sandboxTab.value = tab
+    }
+
+    fun openSandbox(scenarioId: String? = null, tab: LabSandboxTab = LabSandboxTab.BROWSER) {
+        if (scenarioId != null && LabScenarioCatalog.scenarios.any { it.id == scenarioId }) {
+            _activeScenarioId.value = scenarioId
+            _hintsRevealed.value = 0
+            _showSolution.value = false
+            _lastEvaluation.value = null
+        }
+        _sandboxTab.value = tab
+        _activeSection.value = LabSection.SANDBOX
     }
 
     fun selectLevel(level: LabLevel) {

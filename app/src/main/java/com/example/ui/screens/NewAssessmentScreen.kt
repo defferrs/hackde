@@ -79,7 +79,8 @@ fun NewAssessmentScreen(
     onStartAssessment: (AuthorizedTarget, AssessmentMode, List<String>, String) -> Unit,
     onCancelAssessment: () -> Unit,
     onOpenFindings: () -> Unit,
-    onOpenNetworkDiscovery: () -> Unit
+    onOpenNetworkDiscovery: () -> Unit,
+    onOpenCodeAnalysis: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val isId = strings.languageCode == "id"
@@ -357,13 +358,19 @@ fun NewAssessmentScreen(
                                 )
                             }
                             if (isSourceOnly) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    if (isId) "Gunakan menu Analisis Kode Sumber untuk modul ini."
-                                    else "Use the Source Code Analysis menu for this module.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = VioletGlow
-                                )
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = onOpenCodeAnalysis,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("open_code_analysis_shortcut_${mod.id}")
+                                ) {
+                                    Text(
+                                        if (isId) "Buka Analisis Kode & Remediasi"
+                                        else "Open Code Analysis & Remediation",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                             if (mod.id == SecurityModuleCatalog.MOD_NETWORK_DISCOVERY) {
                                 Spacer(Modifier.height(8.dp))

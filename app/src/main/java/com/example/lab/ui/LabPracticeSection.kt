@@ -1,5 +1,6 @@
 package com.example.lab.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,8 @@ fun LabPracticeSection(
     onReset: () -> Unit,
     onSubmit: (LabInvestigationSubmission) -> Unit,
     onOpenLesson: (String) -> Unit,
-    onAskTutor: (LabTutorMode, String, LabInvestigationSubmission) -> Unit
+    onAskTutor: (LabTutorMode, String, LabInvestigationSubmission) -> Unit,
+    onOpenSandbox: (String) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scenario = LabScenarioCatalog.scenarios.firstOrNull { it.id == activeScenarioId }
@@ -193,7 +195,14 @@ fun LabPracticeSection(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(scenario.title.pick(isEnglish), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(scenario.simulatedEnvironmentLabel, style = MaterialTheme.typography.labelSmall, color = ElectricBlue)
+                Text(
+                    scenario.simulatedEnvironmentLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricBlue,
+                    modifier = Modifier
+                        .clickable { onOpenSandbox(scenario.id) }
+                        .testTag("lab_scenario_url_link")
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(scenario.scenarioDescription.pick(isEnglish), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))

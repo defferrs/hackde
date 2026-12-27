@@ -5,6 +5,7 @@ import com.google.firebase.firestore.DocumentId
 
 enum class LabSection {
     DASHBOARD,
+    SANDBOX,
     LEARNING_CENTER,
     PRACTICE_LAB,
     AI_TUTOR,

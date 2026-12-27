@@ -249,7 +249,8 @@ fun MainAppShell(
                     },
                     onCancelAssessment = { vm.cancelActiveAssessment() },
                     onOpenFindings = { currentRoute = AppScreenRoute.VULNERABILITIES },
-                    onOpenNetworkDiscovery = { currentRoute = AppScreenRoute.NETWORK_DISCOVERY }
+                    onOpenNetworkDiscovery = { currentRoute = AppScreenRoute.NETWORK_DISCOVERY },
+                    onOpenCodeAnalysis = { currentRoute = AppScreenRoute.REMEDIATION }
                 )
 
                 AppScreenRoute.NETWORK_DISCOVERY -> NetworkDiscoveryScreen(

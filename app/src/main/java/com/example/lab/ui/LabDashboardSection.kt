@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import com.example.lab.data.LabLevel
 import com.example.lab.data.LabProgress
 import com.example.lab.data.LabScenarioCatalog
 import com.example.lab.data.LabSection
+import com.example.lab.engine.LabSandboxTab
 import com.example.localization.LocalAppStrings
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GlassCard
@@ -69,7 +71,8 @@ fun LabDashboardSection(
     isEnglish: Boolean,
     onOpenLesson: (String) -> Unit,
     onStartScenario: (String) -> Unit,
-    onOpenSection: (LabSection) -> Unit
+    onOpenSection: (LabSection) -> Unit,
+    onOpenSandbox: (String?, LabSandboxTab) -> Unit = { _, _ -> }
 ) {
     val strings = LocalAppStrings.current
     val totalLessons = LabCurriculumCatalog.allLessons.size
@@ -123,6 +126,37 @@ fun LabDashboardSection(
                     color = ElectricBlue,
                     trackColor = BorderNavy
                 )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onOpenSandbox("scn_sqli", LabSandboxTab.BROWSER) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = AbyssNavy),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("lab_dash_open_browser_btn")
+                    ) {
+                        Icon(Icons.Rounded.Public, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnglish) "Mini-Browser" else "Mini-Browser", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenSandbox("scn_sqli", LabSandboxTab.TERMINAL) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("lab_dash_open_terminal_btn")
+                    ) {
+                        Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Terminal", maxLines = 1)
+                    }
+                }
             }
         }
 

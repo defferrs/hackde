@@ -1,6 +1,5 @@
 package com.example.lab.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -70,10 +69,17 @@ private enum class BrowserResultTab { PREVIEW, HEADERS, LOG, TRACE }
 fun LabSandboxPanel(
     activeScenarioId: String,
     isEnglish: Boolean,
-    onSelectScenario: (String) -> Unit
+    onSelectScenario: (String) -> Unit,
+    controlledTab: LabSandboxTab? = null,
+    onTabChange: ((LabSandboxTab) -> Unit)? = null
 ) {
     val target = remember(activeScenarioId) { LabSandboxEngine.targetForScenario(activeScenarioId) }
-    var activeTab by remember { mutableStateOf(LabSandboxTab.BROWSER) }
+    var internalTab by remember { mutableStateOf(LabSandboxTab.BROWSER) }
+    val activeTab = controlledTab ?: internalTab
+    val setActiveTab: (LabSandboxTab) -> Unit = { newTab ->
+        internalTab = newTab
+        onTabChange?.invoke(newTab)
+    }
     var isPatched by remember(activeScenarioId) { mutableStateOf(false) }
 
     var addressText by remember(activeScenarioId) { mutableStateOf(target.url) }
@@ -146,14 +152,14 @@ fun LabSandboxPanel(
         ) {
             FilterChip(
                 selected = activeTab == LabSandboxTab.BROWSER,
-                onClick = { activeTab = LabSandboxTab.BROWSER },
+                onClick = { setActiveTab(LabSandboxTab.BROWSER) },
                 leadingIcon = { Icon(Icons.Rounded.Public, null, modifier = Modifier.size(16.dp)) },
                 label = { Text(if (isEnglish) "Mini-Browser" else "Mini-Browser") },
                 modifier = Modifier.testTag("lab_sandbox_tab_browser")
             )
             FilterChip(
                 selected = activeTab == LabSandboxTab.TERMINAL,
-                onClick = { activeTab = LabSandboxTab.TERMINAL },
+                onClick = { setActiveTab(LabSandboxTab.TERMINAL) },
                 leadingIcon = { Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(16.dp)) },
                 label = { Text(if (isEnglish) "Terminal" else "Terminal") },
                 modifier = Modifier.testTag("lab_sandbox_tab_terminal")
@@ -184,16 +190,39 @@ fun LabSandboxPanel(
 
         Spacer(Modifier.height(10.dp))
 
-        AnimatedContent(targetState = activeTab, label = "lab_sandbox_content") { tab ->
-            when (tab) {
-                LabSandboxTab.BROWSER -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Address bar
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+        when (activeTab) {
+            LabSandboxTab.BROWSER -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 1-tap lab:// target switcher
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LabSandboxEngine.targets.forEach { t ->
+                            FilterChip(
+                                selected = t.scenarioId == activeScenarioId,
+                                onClick = {
+                                    addressError = null
+                                    addressText = t.url
+                                    onSelectScenario(t.scenarioId)
+                                },
+                                label = {
+                                    Text(
+                                        t.url.removePrefix("lab://"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    // Address bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                             OutlinedTextField(
                                 value = addressText,
                                 onValueChange = {
@@ -453,7 +482,6 @@ fun LabSandboxPanel(
                         }
                     }
                 }
-            }
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lab.data.LabCurriculumCatalog
 import com.example.lab.data.LabSection
+import com.example.lab.engine.LabSandboxTab
 import com.example.lab.viewmodel.SecurityLabViewModel
 import com.example.localization.LocalAppStrings
 import com.example.ui.components.ScreenHeader
@@ -66,6 +70,7 @@ fun SecurityLabScreen(
     val isEnglish = strings.languageCode == "en"
 
     val activeSection by vm.activeSection.collectAsStateWithLifecycle()
+    val sandboxTab by vm.sandboxTab.collectAsStateWithLifecycle()
     val selectedLevel by vm.selectedLevel.collectAsStateWithLifecycle()
     val activeLessonId by vm.activeLessonId.collectAsStateWithLifecycle()
     val activeScenarioId by vm.activeScenarioId.collectAsStateWithLifecycle()
@@ -91,6 +96,7 @@ fun SecurityLabScreen(
 
     val sections = listOf(
         Triple(LabSection.DASHBOARD, strings.labTabDashboard, Icons.Rounded.Dashboard),
+        Triple(LabSection.SANDBOX, strings.labTabSandbox, Icons.Rounded.Public),
         Triple(LabSection.LEARNING_CENTER, strings.labTabLearn, Icons.Rounded.MenuBook),
         Triple(LabSection.PRACTICE_LAB, strings.labTabPractice, Icons.Rounded.Terminal),
         Triple(LabSection.AI_TUTOR, strings.labTabTutor, Icons.Rounded.AutoAwesome),
@@ -168,8 +174,25 @@ fun SecurityLabScreen(
                     isEnglish = isEnglish,
                     onOpenLesson = { vm.openLesson(it) },
                     onStartScenario = { id -> vm.startScenario(id) },
-                    onOpenSection = { vm.openSection(it) }
+                    onOpenSection = { vm.openSection(it) },
+                    onOpenSandbox = { scnId, tab -> vm.openSandbox(scnId, tab) }
                 )
+
+                LabSection.SANDBOX -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        LabSandboxPanel(
+                            activeScenarioId = activeScenarioId,
+                            isEnglish = isEnglish,
+                            onSelectScenario = { id -> vm.openSandbox(id, sandboxTab) },
+                            controlledTab = sandboxTab,
+                            onTabChange = { vm.setSandboxTab(it) }
+                        )
+                    }
+                }
 
                 LabSection.LEARNING_CENTER -> LabLearningCenterSection(
                     selectedLevel = selectedLevel,
@@ -206,6 +229,7 @@ fun SecurityLabScreen(
                     onReset = { vm.resetScenario() },
                     onSubmit = { sub -> vm.submitInvestigation(sub) },
                     onOpenLesson = { lessonId -> vm.openLesson(lessonId) },
+                    onOpenSandbox = { id -> vm.openSandbox(id, LabSandboxTab.BROWSER) },
                     onAskTutor = { mode, question, sub ->
                         vm.askAiTutor(mode, question, sub)
                         vm.openSection(LabSection.AI_TUTOR)
